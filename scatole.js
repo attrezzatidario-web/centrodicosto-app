@@ -1,4 +1,4 @@
-/* Scatole inventario (v304): prodotti JRC, Payper e Linea libera (a mano) → foglio A4 verticale da attaccare sulla scatola.
+/* Scatole inventario (v305): prodotti JRC, Payper e Linea libera (a mano) → foglio A4 verticale da attaccare sulla scatola.
    Catalogo diviso per categorie come nei Preventivi. Stato salvato sul dispositivo (localStorage «cdc_box»).
    Apertura: window.CDC_BOX.open(ctx) dal pulsante in Preventivi; ctx (facoltativo) = { load(sup), hex(nome colore), groups(), groupOf(classe), cover(articolo) } da app.js,
    così il catalogo già caricato nei Preventivi non si scarica di nuovo. */
@@ -55,7 +55,7 @@
     let d = null; try { d = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { d = null; }
     d = d && typeof d === 'object' ? d : {};
     const fix = a => (Array.isArray(a) ? a : []).map(r => (r.f === 'accesso' ? { ...r, f: 'libera' } : r));
-    return { n: Math.max(1, parseInt(d.n, 10) || 1), items: fix(d.items), names: Array.isArray(d.names) ? d.names : [], cols: Array.isArray(d.cols) ? d.cols : [], hist: (Array.isArray(d.hist) ? d.hist : []).map(h => ({ ...h, items: fix(h.items) })) };
+    return { n: Math.max(1, parseInt(d.n, 10) || 1), edit: d.edit || null, items: fix(d.items), names: Array.isArray(d.names) ? d.names : [], cols: Array.isArray(d.cols) ? d.cols : [], hist: (Array.isArray(d.hist) ? d.hist : []).map(h => ({ ...h, items: fix(h.items) })) };
   }
   let saveT = 0;
   function save() { clearTimeout(saveT); saveT = setTimeout(saveNow, 250); }
@@ -93,10 +93,23 @@
     items.forEach((r, i) => { const k = gKey(r); if (!G.has(k)) G.set(k, { k, f: r.f, id: r.id, n: r.n, c: r.c, img: r.img, rows: [] }); G.get(k).rows.push({ ...r, _i: i }); });
     const out = [...G.values()];
     out.forEach(g => g.rows.sort((a, b) => szRank(a.s) - szRank(b.s) || String(a.s).localeCompare(String(b.s), 'it')));
-    return out.sort((a, b) => String(a.n).localeCompare(String(b.n), 'it') || String(a.c).localeCompare(String(b.c), 'it'));
+    return out.sort((a, b) => String(a.n).localeCompare(String(b.n), 'it', { numeric: true }) || String(a.c).localeCompare(String(b.c), 'it'));
   }
   const inBox = id => { let n = 0; for (const r of S.items) if (r.id === id && r.f === sup) n += r.q; return n; };
 
+  // conferma dentro la sezione: confirm() del browser in alcune app/telefoni non compare e risponde «no» da solo
+  function ask(title, text, ok, danger) {
+    return new Promise(res => {
+      if (!root) return res(false);
+      const o = document.createElement('div'); o.className = 'bx-ask';
+      o.innerHTML = `<div class="bx-askb" role="alertdialog" aria-modal="true" aria-label="${esc(title)}"><b>${esc(title)}</b>${text ? `<p>${esc(text)}</p>` : ''}<div class="bx-aska"><button type="button" class="bx-b" data-a="0">Annulla</button><button type="button" class="bx-b pri${danger ? ' dan' : ''}" data-a="1">${esc(ok)}</button></div></div>`;
+      const end = v => { o.remove(); document.removeEventListener('keydown', kk, true); res(v); };
+      const kk = e => { if (e.key === 'Escape') { e.stopPropagation(); end(false); } else if (e.key === 'Enter') { e.preventDefault(); end(true); } };
+      o.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b) end(b.dataset.a === '1'); else if (e.target === o) end(false); });
+      document.addEventListener('keydown', kk, true);
+      root.appendChild(o); const f = o.querySelector('[data-a="1"]'); if (f) f.focus();
+    });
+  }
   function toast(m) { if (!root) return; root.querySelectorAll('.bx-toast').forEach(t => t.remove()); const t = document.createElement('div'); t.className = 'bx-toast'; t.textContent = m; root.appendChild(t); setTimeout(() => t.remove(), 2200); }
 
   /* ---------------- stile ---------------- */
@@ -252,6 +265,17 @@
   .bx-df .t{flex:1;font-size:13px;color:var(--ink-2,#52525b);min-width:84px}.bx-df .t b{font-size:16px;color:var(--ink,#18181b)}
   .bx-df .pri{height:46px;padding:0 20px}
   .bx-mbar{display:none}
+  .bx-ask{position:fixed;inset:0;z-index:50;background:rgba(15,15,20,.42);display:flex;align-items:center;justify-content:center;padding:20px;animation:bxf .14s ease-out}
+  .bx-askb{background:var(--surface,#fff);border-radius:16px;padding:20px;width:min(400px,100%);box-shadow:0 20px 50px rgba(0,0,0,.22)}
+  .bx-askb b{display:block;font-size:17px;font-weight:600}
+  .bx-askb p{margin:8px 0 0;font-size:14px;color:var(--ink-2,#52525b);line-height:1.45}
+  .bx-aska{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}
+  .bx-b.pri.dan{background:var(--danger,#e22726);border-color:var(--danger,#e22726)}
+  .bx-ed{margin-top:12px;background:var(--warn-soft,#fbf3dc);color:var(--warn,#a16207);border-radius:10px;padding:10px 12px;font-size:13px;line-height:1.4;display:flex;gap:10px;align-items:center}
+  .bx-ed span{flex:1}
+  .bx-ed .bx-b{height:34px;font-size:13px;background:transparent;border-color:currentColor;color:inherit}
+  .bx-hr .bx-del{width:40px;height:40px}
+  .bx-hx{padding:14px 0 6px;display:flex;justify-content:center}
   .bx-toast{position:fixed;left:50%;top:calc(76px + env(safe-area-inset-top));transform:translateX(-50%);background:var(--ink,#18181b);color:var(--surface,#fff);padding:11px 18px;border-radius:11px;font-size:14px;z-index:49;box-shadow:0 8px 24px rgba(0,0,0,.18);animation:bxf .15s;max-width:90vw;text-align:center;pointer-events:none}
   @media (min-width:761px) and (max-width:1180px){
     .bx-main{grid-template-columns:minmax(0,1fr) 372px}
@@ -277,6 +301,7 @@
     .bx-mc>span{font-size:16px}
   }
   @media (max-width:760px){
+    .bx-ask{align-items:flex-end;padding:0}.bx-askb{width:100%;border-radius:18px 18px 0 0;padding:20px 18px max(18px,env(safe-area-inset-bottom))}.bx-aska .bx-b{flex:1;height:48px}
     .bx-main{grid-template-columns:1fr}
     .bx-r{display:none;position:fixed;inset:0;z-index:47;border-left:0;padding-top:env(safe-area-inset-top)}
     .bx.mob .bx-r{display:flex}
@@ -303,11 +328,13 @@
     .bx-fg{grid-template-columns:1fr}
     .bx-sl-h,.bx-sl-r{grid-template-columns:1fr 100px 42px}
   }
+  #bx-print{display:none}
+  @media print{@page{size:A4 portrait;margin:11mm 12mm}html.bx-printing,html.bx-printing body{background:#fff!important;height:auto!important;overflow:visible!important}html.bx-printing body>*:not(#bx-print){display:none!important}html.bx-printing #bx-print{display:block!important}}
   @media (prefers-reduced-motion:reduce){.bx *{animation:none!important;transition:none!important}}`;
 
   /* foglio di stampa: documento a parte in un riquadro nascosto (il browser non deve impaginare tutto il gestionale) */
   const PCSS = `@page{size:A4 portrait;margin:11mm 12mm}
-  *{box-sizing:border-box}html,body{margin:0;background:#fff;color:#000;font-family:"Helvetica Neue",Helvetica,Arial,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  *{box-sizing:border-box}:host,html,body{display:block;margin:0;background:#fff;color:#000;font-family:"Helvetica Neue",Helvetica,Arial,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
   .h{display:grid;grid-template-columns:1fr auto;border:2.5pt solid #000;border-radius:3mm;overflow:hidden}
   .l{padding:5mm 6mm;display:flex;flex-direction:column;justify-content:space-between}
   .k{font-size:10pt;font-weight:700;letter-spacing:2pt;text-transform:uppercase}
@@ -330,7 +357,18 @@
   td.q,th.q{text-align:right;width:18%}td.q{font-size:17pt;font-weight:800}
   tr{page-break-inside:avoid}
   tfoot td{border-bottom:0;border-top:1.6pt solid #000;font-weight:800;font-size:13pt;padding-top:3mm}
-  .f{margin-top:6mm;font-size:8.5pt;color:#555;display:flex;justify-content:space-between}`;
+  .f{margin-top:6mm;font-size:8.5pt;color:#555;display:flex;justify-content:space-between}
+  .bd{width:186mm}
+  /* più righe → foglio più compatto, sempre su UNA pagina */
+  .d1 td{font-size:11.5pt;padding:1.8mm 3mm}.d1 td.q{font-size:14pt}.d1 table{margin-top:5mm}
+  .d2 td{font-size:10pt;padding:1.1mm 2.5mm}.d2 td.q{font-size:12pt}.d2 td.p small{display:inline;margin-left:2mm;font-size:7.5pt}.d2 table{margin-top:4mm}.d2 .r b{font-size:64pt}.d2 .l{padding:4mm 5mm}.d2 .m{margin-top:3mm}.d2 .m b{font-size:14pt}.d2 .f{margin-top:3mm}
+  .d3 td{font-size:8.5pt;padding:.7mm 2mm;border-bottom-width:.4pt}.d3 td.q{font-size:10pt}.d3 td.p small{display:inline;margin-left:1.5mm;font-size:6.5pt}.d3 th{font-size:7pt;padding-bottom:1.5mm}.d3 table{margin-top:3mm}.d3 .r{min-width:48mm;padding:2mm 5mm}.d3 .r b{font-size:48pt}.d3 .l{padding:3mm 4mm}.d3 .m{margin-top:2mm}.d3 .m b{font-size:12pt}.d3 .f{margin-top:2mm;font-size:7pt}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:4mm;align-items:start}.two table{margin-top:3mm}
+  .two td.p{width:44%}.two td.c{width:28%}.two td.s{width:12%}.two td.q{width:16%}
+  .two td{word-break:break-word}.two td.p small{display:none}
+  table.cmp td.z{font-size:.92em}table.cmp td.z span{display:inline-block;white-space:nowrap;margin-right:2.2mm}table.cmp td.z b{font-weight:800}
+  table.cmp td.p{width:38%}table.cmp td.c{width:18%}table.cmp td.q{width:12%}
+  .two table.cmp td.p{width:36%}.two table.cmp td.c{width:20%}.two table.cmp td.q{width:12%}`;
 
   /* ---------------- disegno ---------------- */
   function render() {
@@ -365,6 +403,7 @@
         <div class="bx-nr"><span class="n">N. ${S.n}</span>
           <div class="bx-step" title="Numero della scatola"><button type="button" data-bx="nm" aria-label="Numero precedente">−</button><input type="number" inputmode="numeric" min="1" value="${S.n}" id="bx-num" aria-label="Numero scatola"><button type="button" data-bx="np" aria-label="Numero successivo">+</button></div></div>
         <div class="bx-kp"><span><b id="bx-tp">${n}</b> pezzi</span><span><b>${G.length}</b> ${G.length === 1 ? 'articolo' : 'articoli'}</span><span><b>${S.items.length}</b> righe</span></div>
+        ${S.edit ? `<div class="bx-ed"><span>Stai modificando la <b>scatola ${S.edit.n}</b> già stampata.</span><button type="button" class="bx-b" data-bx="edcancel">Annulla</button></div>` : ''}
       </div>
       <div class="bx-rows">${has ? G.map(g => `<div class="bx-g" data-g="${esc(g.k)}">
           <div class="bx-gh">${pic(g.img, '')}<div class="t"><b>${esc(g.n)}</b><small>${esc(g.c || 'Senza colore')} · ${esc(supN(g.f))}${g.id ? ' · ' + esc(g.id) : ''}</small></div><span class="q"><span data-gq>${tot(g.rows)}</span> pz</span>
@@ -374,7 +413,7 @@
       <div class="bx-rf">
         <button type="button" class="bx-b" data-bx="clear"${has ? '' : ' disabled'}>${ic('trash')}Svuota</button>
         <button type="button" class="bx-b" data-bx="print"${has ? '' : ' disabled'}>${ic('print')}Stampa foglio</button>
-        <button type="button" class="bx-b pri" data-bx="printnext"${has ? '' : ' disabled'}>${ic('print')}Stampa e prepara la scatola ${S.n + 1}</button>
+        ${S.edit ? `<button type="button" class="bx-b pri" data-bx="edsave"${has ? '' : ' disabled'}>Salva le modifiche alla scatola ${S.n}</button>` : `<button type="button" class="bx-b pri" data-bx="printnext"${has ? '' : ' disabled'}>${ic('print')}Stampa e prepara la scatola ${S.n + 1}</button>`}
       </div>`;
   }
   function histHtml() {
@@ -382,7 +421,7 @@
     return `<div class="bx-rh"><div style="display:flex;justify-content:space-between;align-items:center"><span class="bx-lab">Scatole stampate</span><button type="button" class="bx-b gh" data-bx="hist">Torna alla scatola ${S.n}</button></div>
         <div class="bx-kp"><span><b>${H.length}</b> scatole</span><span><b>${H.reduce((a, h) => a + tot(h.items), 0)}</b> pezzi in tutto</span></div></div>
       <div class="bx-rows">${H.length ? H.map(h => `<div class="bx-hr"><span class="nb">${h.n}</span><div class="t"><b>Scatola ${h.n}</b><small>${fmtD(h.t)} · ${groups(h.items).length} articoli · ${tot(h.items)} pezzi</small></div>
-          <button type="button" class="bx-b bx-ib" data-bxhp="${h._i}" title="Ristampa" aria-label="Ristampa">${ic('print')}</button><button type="button" class="bx-b bx-ib" data-bxho="${h._i}" title="Riapri e modifica" aria-label="Riapri e modifica">${ic('pen')}</button></div>`).join('') : `<div class="bx-rempty">${ic('hist')}<br>Nessuna scatola stampata su questo dispositivo.</div>`}</div>`;
+          <button type="button" class="bx-b bx-ib" data-bxhp="${h._i}" title="Ristampa" aria-label="Ristampa la scatola ${h.n}">${ic('print')}</button><button type="button" class="bx-b bx-ib" data-bxho="${h._i}" title="Modifica" aria-label="Modifica la scatola ${h.n}">${ic('pen')}</button><button type="button" class="bx-del" data-bxhd="${h._i}" title="Elimina" aria-label="Elimina la scatola ${h.n}">${ic('trash')}</button></div>`).join('') + `<div class="bx-hx"><button type="button" class="bx-b gh" data-bx="hdelall" style="color:var(--danger,#e22726)">${ic('trash')}Elimina tutte le scatole stampate</button></div>` : `<div class="bx-rempty">${ic('hist')}<br>Nessuna scatola stampata su questo dispositivo.</div>`}</div>`;
   }
 
   /* ---- catalogo: categorie → articoli (come nei Preventivi) ---- */
@@ -497,31 +536,100 @@
   /* ---------- stampa (riquadro nascosto con il solo foglio: si apre subito) ---------- */
   function sheetHtml(box) {
     const G = groups(box.items), n = tot(box.items), sups = [...new Set(G.map(g => supN(g.f)))].join(' · ');
-    return `<!doctype html><html lang="it"><head><meta charset="utf-8"><title>Scatola ${box.n}</title><style>${PCSS}</style></head><body>
+    return `<!doctype html><html lang="it"><head><meta charset="utf-8"><title>Scatola ${box.n}</title><style>${PCSS}</style></head><body><div class="bd" id="bd"><div id="pg">
       <div class="h"><div class="l"><div><div class="k">Inventario · contenuto scatola</div><div class="sp">${esc(sups)}</div></div>
         <div class="m"><div>Pezzi<b>${n}</b></div><div>Articoli<b>${G.length}</b></div><div>Data<b>${fmtD(box.t || Date.now())}</b></div></div></div>
         <div class="r"><small>SCATOLA N.</small><b>${box.n}</b></div></div>
-      <table><thead><tr><th>Nome prodotto</th><th>Colore</th><th class="s">Taglia</th><th class="q">Quantità</th></tr></thead>
-      <tbody>${G.map(g => g.rows.map((r, i) => `<tr class="${i ? '' : 'g'}">${i ? '<td class="p"></td><td class="c"></td>' : `<td class="p">${esc(g.n)}<small>${esc([supN(g.f), g.id].filter(Boolean).join(' · '))}</small></td><td class="c">${esc(g.c || '—')}</td>`}<td class="s">${esc(r.s || 'TU')}</td><td class="q">${r.q}</td></tr>`).join('')).join('')}</tbody>
-      <tfoot><tr><td colspan="3">Totale pezzi nella scatola ${box.n}</td><td class="q">${n}</td></tr></tfoot></table>
-      <div class="f"><span>Scatola ${box.n} · ${G.length} articoli · ${n} pezzi</span><span>Stampato il ${new Date().toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' })}</span></div></body></html>`;
+      <div id="tb">${tablesHtml(G, n, box.n, 1)}</div>
+      <div class="f"><span>Scatola ${box.n} · ${G.length} articoli · ${n} pezzi</span><span>Stampato il ${new Date().toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' })}</span></div></div></div></body></html>`;
+  }
+  function rowsHtml(G) { return G.map(g => g.rows.map((r, i) => `<tr class="${i ? '' : 'g'}">${i ? '<td class="p"></td><td class="c"></td>' : `<td class="p">${esc(g.n)}<small>${esc([supN(g.f), g.id].filter(Boolean).join(' · '))}</small></td><td class="c">${esc(g.c || '—')}</td>`}<td class="s">${esc(r.s || 'TU')}</td><td class="q">${r.q}</td></tr>`).join('')).join(''); }
+  // formato compatto: una riga per articolo + colore, taglie affiancate
+  function rowsC(G) { return G.map(g => `<tr class="g"><td class="p">${esc(g.n)}<small>${esc([supN(g.f), g.id].filter(Boolean).join(' · '))}</small></td><td class="c">${esc(g.c || '—')}</td><td class="z">${g.rows.map(r => `<span>${esc(r.s || 'TU')}&nbsp;<b>${r.q}</b></span>`).join(' ')}</td><td class="q">${tot(g.rows)}</td></tr>`).join(''); }
+  const TH = '<thead><tr><th>Nome prodotto</th><th>Colore</th><th class="s">Taglia</th><th class="q">Quantità</th></tr></thead>';
+  const THC = '<thead><tr><th>Nome prodotto</th><th>Colore</th><th>Taglia e quantità</th><th class="q">Totale</th></tr></thead>';
+  function tablesHtml(G, n, bn, cols, cmp) {
+    const foot = `<tfoot><tr><td colspan="3">Totale pezzi nella scatola ${bn}</td><td class="q">${n}</td></tr></tfoot>`, th = cmp ? THC : TH, rows = cmp ? rowsC : rowsHtml;
+    if (cols < 2) return `<table${cmp ? ' class="cmp"' : ''}>${th}<tbody>${rows(G)}</tbody>${foot}</table>`;
+    const w = g => (cmp ? 1 + Math.floor(g.rows.length / 6) : g.rows.length), tr = G.reduce((a, g) => a + w(g), 0), parts = []; let cur = [], acc = 0;
+    G.forEach(g => { cur.push(g); acc += w(g); if (acc >= tr * (parts.length + 1) / cols && parts.length < cols - 1) { parts.push(cur); cur = []; } });
+    parts.push(cur);
+    return `<div class="two" style="grid-template-columns:repeat(${parts.length},1fr)">${parts.map((P, i) => `<table class="${cmp ? 'cmp' : ''}">${th}<tbody>${rows(P)}</tbody>${i === parts.length - 1 ? foot : ''}</table>`).join('')}</div>`;
+  }
+  // il foglio deve stare SEMPRE in una pagina A4: dal più grande al più compatto, poi due colonne, poi in scala
+  function fitOne(d, box) {
+    const body = d.getElementById('bd'), H = 275 * 96 / 25.4 - 6; // altezza utile di A4 con i margini, in px
+    const G = groups(box.items), n = tot(box.items), tb = d.getElementById('tb');
+    const pgEl = d.getElementById('pg'), hOf = () => pgEl.getBoundingClientRect().height;
+    const tries = [['', 1, 0], ['d1', 1, 0], ['d2', 1, 0], ['d1', 1, 1], ['d2', 1, 1], ['d3', 1, 1], ['d3', 2, 1]];
+    for (const [cls, cols, cmp] of tries) {
+      body.className = cls; tb.innerHTML = tablesHtml(G, n, box.n, cols, cmp);
+      if (hOf() <= H) return;
+    }
+    // ancora troppo lungo: tutto il foglio rimpicciolito in scala dentro UNA pagina
+    const k = Math.floor(H / hOf() * 1000) / 1000;
+    pgEl.style.transformOrigin = '0 0'; pgEl.style.transform = `scale(${k})`;
+    pgEl.style.width = (100 / k) + '%';
+    const lock = `height:${Math.floor(H)}px;overflow:hidden`;
+    d.documentElement.style.cssText = lock; d.body.style.cssText = lock; body.style.cssText = lock;
   }
   function printBox(box, after) {
     let fr0 = document.getElementById('bx-pf');
     if (fr0) fr0.remove();
     fr0 = document.createElement('iframe'); fr0.id = 'bx-pf'; fr0.setAttribute('aria-hidden', 'true'); fr0.tabIndex = -1;
-    fr0.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
+    fr0.style.cssText = 'position:fixed;left:-10000px;top:0;width:800px;height:1200px;border:0;visibility:hidden;pointer-events:none';
     document.body.appendChild(fr0);
     const w = fr0.contentWindow, d = w.document;
     d.open(); d.write(sheetHtml(box)); d.close();
+    try { fitOne(d, box); } catch (e) { /* foglio normale */ }
     let done = false;
-    const fin = () => { if (done) return; done = true; if (after) after(); };
+    const fin = () => { if (done) return; done = true; window.removeEventListener('afterprint', fin); document.documentElement.classList.remove('bx-printing'); if (after) after(); };
+    const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    if (ios) {
+      // Safari su iPhone/iPad stampa la pagina intera anche se si chiede la stampa del riquadro: il foglio va nella pagina
+      let host = document.getElementById('bx-print'); if (!host) { host = document.createElement('div'); host.id = 'bx-print'; document.body.appendChild(host); }
+      const sh = host.shadowRoot || host.attachShadow({ mode: 'open' });
+      sh.innerHTML = `<style>${PCSS}</style>` + d.getElementById('bd').outerHTML;
+      fr0.remove();
+      document.documentElement.classList.add('bx-printing');
+      window.addEventListener('afterprint', fin);
+      setTimeout(() => { try { window.print(); } catch (e) { /* stampa non disponibile */ } setTimeout(fin, 800); }, 30);
+      return;
+    }
     try { w.addEventListener('afterprint', fin); } catch (e) { /* niente */ }
     setTimeout(() => { try { w.focus(); w.print(); } catch (e) { /* stampa non disponibile */ } setTimeout(fin, 800); }, 30);
   }
   function remember(box) {
     S.hist = S.hist.filter(h => h.n !== box.n); S.hist.push(JSON.parse(JSON.stringify(box)));
     if (S.hist.length > 400) S.hist = S.hist.slice(-400);
+  }
+
+  /* ---------- scatole stampate: modifica ed eliminazione ---------- */
+  async function editBox(i) {
+    const h = S.hist[i]; if (!h) return;
+    if (S.edit && S.edit.n === h.n) { view = 'box'; reSide(); return; }
+    if (S.items.length && !S.edit) {
+      const ok = await ask(`Modificare la scatola ${h.n}?`, `La scatola ${S.n} che stai preparando (${tot(S.items)} pezzi) resta da parte e torna quando hai finito.`, 'Modifica');
+      if (!ok) return;
+    }
+    if (!S.edit) S.edit = { n: h.n, t: h.t, back: { n: S.n, items: S.items } };
+    else S.edit = { n: h.n, t: h.t, back: S.edit.back };
+    S.n = h.n; S.items = JSON.parse(JSON.stringify(h.items)); view = 'box'; saveNow(); reSide();
+    if (window.matchMedia('(max-width:760px)').matches) { mob = true; root.classList.add('mob'); }
+    toast(`Modifica la scatola ${h.n}, poi salva o ristampa`);
+  }
+  function endEdit() {
+    const b = S.edit && S.edit.back; S.edit = null;
+    if (b) { S.n = b.n; S.items = b.items || []; }
+    saveNow(); reSide();
+  }
+  async function delBox(i) {
+    const h = S.hist[i]; if (!h) return;
+    const ok = await ask(`Eliminare la scatola ${h.n}?`, `${tot(h.items)} pezzi · ${groups(h.items).length} articoli. Non si può annullare.`, 'Elimina', true);
+    if (!ok) return;
+    const k = S.hist.indexOf(h); if (k >= 0) S.hist.splice(k, 1);
+    if (S.edit && S.edit.n === h.n) { endEdit(); }
+    saveNow(); reSide(); toast(`Scatola ${h.n} eliminata`);
   }
 
   /* ---------- aggiornamenti mirati della scatola ---------- */
@@ -546,7 +654,7 @@
     const mt = root.querySelector('#bx-mbt'); if (mt) mt.textContent = `${tot(S.items)} pezzi · ${groups(S.items).length} articoli`;
     refreshBadges();
   }
-  function setNum(v) { S.n = Math.max(1, parseInt(v, 10) || 1); save(); reSide(); const a = root && root.querySelector('[data-bx="add"]'); if (a) a.lastChild.textContent = `Aggiungi alla scatola ${S.n}`; }
+  function setNum(v) { if (S.edit) { toast('Stai modificando una scatola stampata: salva o annulla prima'); reSide(); return; } S.n = Math.max(1, parseInt(v, 10) || 1); save(); reSide(); const a = root && root.querySelector('[data-bx="add"]'); if (a) a.lastChild.textContent = `Aggiungi alla scatola ${S.n}`; }
 
   /* ---------- eventi ---------- */
   function onClick(e) {
@@ -562,7 +670,8 @@
     if (d.bxrq) { const r = S.items.find(x => rowKey(x) === d.bxrq); if (r) setRowQ(d.bxrq, r.q + (+d.d)); return; }
     if (d.bxgdel) { S.items = S.items.filter(x => gKey(x) !== d.bxgdel); save(); reSide(); return; }
     if (d.bxhp) { const h = S.hist[+d.bxhp]; if (h) printBox(h); return; }
-    if (d.bxho) { const h = S.hist[+d.bxho]; if (!h) return; if (S.items.length && !confirm(`Nella scatola ${S.n} ci sono già degli articoli: li sostituisco con il contenuto della scatola ${h.n}?`)) return; S.items = JSON.parse(JSON.stringify(h.items)); S.n = h.n; view = 'box'; save(); reSide(); toast(`Scatola ${h.n} riaperta: modificala e ristampala`); return; }
+    if (d.bxho) { editBox(+d.bxho); return; }
+    if (d.bxhd) { delBox(+d.bxhd); return; }
     if (d.fdel) { fr.splice(+d.fdel, 1); if (!fr.length) fr = [{ s: '', q: '' }]; redrawSl(); return; }
     switch (d.bx) {
       case 'close': close(); break;
@@ -574,7 +683,10 @@
       case 'np': setNum(S.n + 1); break;
       case 'dclose': closeDet(); break;
       case 'slAdd': fr.push({ s: '', q: '' }); redrawSl(true); break;
-      case 'clear': if (confirm(`Svuoto la scatola ${S.n}? Gli articoli scelti verranno tolti.`)) { S.items = []; save(); reSide(); } break;
+      case 'clear': ask(`Svuotare la scatola ${S.n}?`, `Tolgo tutti gli articoli (${tot(S.items)} pezzi). Le scatole già stampate restano.`, 'Svuota', true).then(ok => { if (!ok) return; S.items = []; saveNow(); reSide(); toast(`Scatola ${S.n} svuotata`); }); break;
+      case 'hdelall': ask('Eliminare tutte le scatole stampate?', `Elimino ${S.hist.length} scatole dall'elenco. Non si può annullare.`, 'Elimina tutte', true).then(ok => { if (!ok) return; S.hist = []; if (S.edit) { S.edit = null; } saveNow(); reSide(); toast('Scatole stampate eliminate'); }); break;
+      case 'edcancel': ask(`Annullare le modifiche alla scatola ${S.n}?`, 'La scatola stampata resta com\'era.', 'Annulla modifiche', true).then(ok => { if (!ok) return; endEdit(); toast('Modifiche annullate'); }); break;
+      case 'edsave': { if (!S.edit) return; const n0 = S.n; remember({ n: S.n, t: S.edit.t || Date.now(), items: JSON.parse(JSON.stringify(S.items)) }); endEdit(); toast(`Scatola ${n0} aggiornata`); break; }
       case 'add': {
         const it = det; if (!it) return;
         const c = curCol(), cat = cats[sup];
@@ -591,6 +703,7 @@
         if (!S.items.length) return;
         const box = { n: S.n, t: Date.now(), items: JSON.parse(JSON.stringify(S.items)) }, next = d.bx === 'printnext';
         remember(box); saveNow();
+        if (S.edit) { printBox(box, () => { endEdit(); toast(`Scatola ${box.n} aggiornata e stampata`); }); break; }
         printBox(box, () => { if (next && S.n === box.n) { S.items = []; S.n = box.n + 1; saveNow(); reSide(); toast(`Scatola ${box.n} stampata · ora prepari la scatola ${S.n}`); } else reSide(); });
         break;
       }
@@ -629,6 +742,7 @@
   }
   function onKey(e) {
     if (!root) return;
+    if (root.querySelector('.bx-ask')) return;
     if (e.key === 'Escape') { if (det) closeDet(); else if (mob) { mob = false; root.classList.remove('mob'); } else close(); return; }
     const t = e.target;
     if (e.key === 'Enter' && t.id === 'bx-q') { t.blur(); return; }
