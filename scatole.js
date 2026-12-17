@@ -1,4 +1,4 @@
-/* Scatole inventario (v305): prodotti JRC, Payper e Linea libera (a mano) → foglio A4 verticale da attaccare sulla scatola.
+/* Scatole inventario (v306): prodotti JRC, Payper e Linea libera (a mano) → foglio A4 verticale da attaccare sulla scatola.
    Catalogo diviso per categorie come nei Preventivi. Stato salvato sul dispositivo (localStorage «cdc_box»).
    Apertura: window.CDC_BOX.open(ctx) dal pulsante in Preventivi; ctx (facoltativo) = { load(sup), hex(nome colore), groups(), groupOf(classe), cover(articolo) } da app.js,
    così il catalogo già caricato nei Preventivi non si scarica di nuovo. */
@@ -328,8 +328,6 @@
     .bx-fg{grid-template-columns:1fr}
     .bx-sl-h,.bx-sl-r{grid-template-columns:1fr 100px 42px}
   }
-  #bx-print{display:none}
-  @media print{@page{size:A4 portrait;margin:11mm 12mm}html.bx-printing,html.bx-printing body{background:#fff!important;height:auto!important;overflow:visible!important}html.bx-printing body>*:not(#bx-print){display:none!important}html.bx-printing #bx-print{display:block!important}}
   @media (prefers-reduced-motion:reduce){.bx *{animation:none!important;transition:none!important}}`;
 
   /* foglio di stampa: documento a parte in un riquadro nascosto (il browser non deve impaginare tutto il gestionale) */
@@ -573,7 +571,164 @@
     const lock = `height:${Math.floor(H)}px;overflow:hidden`;
     d.documentElement.style.cssText = lock; d.body.style.cssText = lock; body.style.cssText = lock;
   }
+  // Safari (Mac, iPhone, iPad e tutti i browser su iPhone/iPad) non rispetta «A4 verticale» della pagina:
+  // lì il foglio diventa un PDF A4 verticale già impaginato. Chrome, Edge, Firefox e Android stampano la pagina (più rapido).
+  const IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const WEBKIT = IOS || (/Safari\//.test(navigator.userAgent) && !/Chrome|Chromium|CriOS|Edg|OPR|Firefox|FxiOS|Android/.test(navigator.userAgent));
+  const PDFLIB = 'lib-jspdf.min.js';
+  function loadPdf() {
+    if (window.jspdf && window.jspdf.jsPDF) return Promise.resolve();
+    return new Promise((res, rej) => {
+      let sc = document.querySelector(`script[data-lib="${PDFLIB}"]`);
+      if (sc && window.jspdf) return res();
+      if (!sc) { sc = document.createElement('script'); sc.src = PDFLIB; sc.dataset.lib = PDFLIB; document.head.appendChild(sc); }
+      sc.addEventListener('load', () => res()); sc.addEventListener('error', () => rej(new Error('pdf')));
+      const t = setInterval(() => { if (window.jspdf && window.jspdf.jsPDF) { clearInterval(t); res(); } }, 50); setTimeout(() => clearInterval(t), 15000);
+    });
+  }
+  // testo «sicuro» per i caratteri standard del PDF
+  const pt = s0 => String(s0 ?? '').replace(/[\u2018\u2019]/g, "'").replace(/[\u201C\u201D«»]/g, '"').replace(/[\u2013\u2014]/g, '-').replace(/\u2026/g, '...').replace(/[^\x20-\x7E\u00A0-\u00FF]/g, '');
+  /* impaginazione del foglio in PDF: misura (dry) e disegno con le stesse regole, così il risultato è esatto */
+  function pdfSheet(box) {
+    const { jsPDF } = window.jspdf;
+    const G = groups(box.items), n = tot(box.items), sups = [...new Set(G.map(g => supN(g.f)))].join(' · ');
+    const M = 12, W = 186, TOP = 11, BOT = 297 - 12, PTMM = 0.3528;
+    const doc = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait', compress: true });
+    doc.setProperties({ title: `Scatola ${box.n}` });
+    const font = (st, fs) => { doc.setFont('helvetica', st); doc.setFontSize(fs); };
+    const tw = (t, st, fs) => { font(st, fs); return doc.getTextWidth(pt(t)); };
+    function header(y, H, dry) {
+      const BW = H >= 30 ? 60 : H >= 24 ? 50 : 42;
+      if (dry) return H;
+      doc.setDrawColor(0); doc.setLineWidth(0.8); doc.roundedRect(M, y, W, H, 2.5, 2.5, 'S');
+      doc.setFillColor(0); doc.roundedRect(M + W - BW, y, BW, H, 2.5, 2.5, 'F'); doc.rect(M + W - BW, y, 4, H, 'F');
+      doc.setTextColor(255); font('bold', H >= 30 ? 9 : 7.5);
+      doc.text('SCATOLA N.', M + W - BW / 2, y + (H >= 30 ? 7.5 : 6), { align: 'center', charSpace: 0.9 });
+      let nf = H >= 30 ? 78 : H >= 24 ? 58 : 40; const nt = String(box.n);
+      while (nf > 14 && tw(nt, 'bold', nf) > BW - 8) nf -= 2;
+      font('bold', nf); doc.text(nt, M + W - BW / 2, y + H - (H >= 30 ? 4.5 : 3), { align: 'center' });
+      doc.setTextColor(0); const L = M + 5, sc = H >= 30 ? 1 : H >= 24 ? 0.85 : 0.72;
+      font('bold', 8.5 * sc); doc.text('INVENTARIO · CONTENUTO SCATOLA', L, y + 7 * sc + 0.5, { charSpace: 0.7 * sc });
+      font('normal', 10 * sc); doc.text(pt(sups), L, y + 12.5 * sc + 0.5);
+      const mx = [['PEZZI', String(n)], ['ARTICOLI', String(G.length)], ['DATA', fmtD(box.t || Date.now())]]; let x = L;
+      mx.forEach(([k, v]) => { font('normal', 6.5 * sc); doc.setTextColor(70); doc.text(k, x, y + H - 10 * sc, { charSpace: 0.5 * sc }); doc.setTextColor(0); font('bold', 15 * sc); doc.text(v, x, y + H - 4 * sc); x += Math.max(tw(v, 'bold', 15 * sc), tw(k, 'normal', 6.5 * sc)) + 9 * sc; });
+      return H;
+    }
+    // una colonna di tabella: f = 'rows' (una riga per taglia) o 'cmp' (una riga per articolo e colore)
+    function table(P, x, y, w, o, last, dry) {
+      const fs = o.fs, lh = fs * PTMM * 1.18, pad = o.pad, small = Math.max(4.5, fs * 0.62), slh = small * PTMM * 1.2;
+      const cw = o.f === 'rows' ? [0.46, 0.24, 0.12, 0.18] : [0.38, 0.18, 0.32, 0.12];
+      const X = [x]; cw.forEach((c, i) => X.push(X[i] + c * w));
+      const cx = i => X[i] + 1.2, cwid = i => cw[i] * w - 2.4;
+      const hfs = Math.max(5, Math.min(8, fs * 0.62)); let yy = y;
+      if (!dry) {
+        font('bold', hfs); doc.setTextColor(0);
+        const H0 = o.f === 'rows' ? ['NOME PRODOTTO', 'COLORE', 'TAGLIA', 'QUANTITÀ'] : ['NOME PRODOTTO', 'COLORE', 'TAGLIA E QUANTITÀ', 'TOTALE'];
+        H0.forEach((t, i) => { const al = i === 3 ? 'right' : (o.f === 'rows' && i === 2 ? 'center' : 'left'); const tx = al === 'right' ? X[i + 1] - 1.2 : al === 'center' ? (X[i] + X[i + 1]) / 2 : cx(i); doc.text(pt(t), tx, yy + hfs * PTMM, { align: al, charSpace: 0.3 }); });
+      }
+      yy += hfs * PTMM + 1.8;
+      if (!dry) { doc.setLineWidth(0.45); doc.setDrawColor(0); doc.line(x, yy, x + w, yy); }
+      const codeOf = g => pt([supN(g.f), g.id].filter(Boolean).join(' · '));
+      P.forEach(g => {
+        font('bold', fs); const nl = doc.splitTextToSize(pt(g.n), cwid(0)); font('normal', fs); const cl0 = doc.splitTextToSize(pt(g.c || '-'), cwid(1));
+        const cd = o.code ? codeOf(g) : '';
+        const nameH = nl.length * lh + (cd ? slh : 0), colH = cl0.length * lh;
+        if (o.f === 'rows') {
+          g.rows.forEach((r, i) => {
+            const h = (i ? lh : Math.max(nameH, colH, lh)) + pad * 2;
+            if (!dry) {
+              doc.setDrawColor(i ? 185 : 0); doc.setLineWidth(i ? 0.15 : 0.35); doc.line(x, yy, x + w, yy);
+              const ty = yy + pad + fs * PTMM * 0.82;
+              if (!i) { font('bold', fs); doc.text(nl, cx(0), ty, { lineHeightFactor: 1.18 }); if (cd) { font('normal', small); doc.setTextColor(80); doc.text(cd, cx(0), ty + nl.length * lh - lh + slh + 0.2); doc.setTextColor(0); } font('normal', fs); doc.text(cl0, cx(1), ty, { lineHeightFactor: 1.18 }); }
+              font('bold', fs); doc.text(pt(r.s || 'TU'), (X[2] + X[3]) / 2, ty, { align: 'center' });
+              font('bold', fs * 1.25); doc.text(String(r.q), X[4] - 1.2, ty + fs * 0.05, { align: 'right' });
+            }
+            yy += h;
+          });
+        } else {
+          // taglie affiancate «S 3  M 4», a capo se non ci stanno
+          const zl = []; let line = [], lw = 0; const gap = fs * PTMM * 0.9;
+          g.rows.forEach(r => { const a = pt(r.s || 'TU') + ' ', b = String(r.q), ww = tw(a, 'normal', fs) + tw(b, 'bold', fs); if (line.length && lw + ww > cwid(2)) { zl.push(line); line = []; lw = 0; } line.push([a, b, lw]); lw += ww + gap; });
+          if (line.length) zl.push(line);
+          const h = Math.max(nameH, colH, zl.length * lh, lh) + pad * 2;
+          if (!dry) {
+            doc.setDrawColor(150); doc.setLineWidth(0.2); doc.line(x, yy, x + w, yy);
+            const ty = yy + pad + fs * PTMM * 0.82;
+            font('bold', fs); doc.text(nl, cx(0), ty, { lineHeightFactor: 1.18 }); if (cd) { font('normal', small); doc.setTextColor(80); doc.text(cd, cx(0), ty + nl.length * lh - lh + slh + 0.2); doc.setTextColor(0); }
+            font('normal', fs); doc.text(cl0, cx(1), ty, { lineHeightFactor: 1.18 });
+            zl.forEach((ln, li) => ln.forEach(([a, b, off]) => { font('normal', fs); doc.text(a, cx(2) + off, ty + li * lh); font('bold', fs); doc.text(b, cx(2) + off + tw(a, 'normal', fs), ty + li * lh); }));
+            font('bold', fs * 1.1); doc.text(String(tot(g.rows)), X[4] - 1.2, ty, { align: 'right' });
+          }
+          yy += h;
+        }
+      });
+      if (last) {
+        const tfs = Math.max(5, fs * 0.95), h = tfs * PTMM + pad * 2 + 1;
+        if (!dry) { doc.setDrawColor(0); doc.setLineWidth(0.45); doc.line(x, yy, x + w, yy); font('bold', tfs); doc.text(pt(`Totale pezzi nella scatola ${box.n}`), cx(0), yy + pad + 1 + tfs * PTMM * 0.82); font('bold', tfs * 1.15); doc.text(String(n), X[4] - 1.2, yy + pad + 1 + tfs * PTMM * 0.82, { align: 'right' }); }
+        yy += h;
+      } else if (!dry) { doc.setDrawColor(0); doc.setLineWidth(0.3); doc.line(x, yy, x + w, yy); }
+      return yy - y;
+    }
+    function split(cols, f) {
+      if (cols < 2) return [G];
+      const wt = g => (f === 'cmp' ? 1 + Math.floor(g.rows.length / 5) : g.rows.length), tr = G.reduce((a, g) => a + wt(g), 0), parts = []; let cur = [], acc = 0;
+      G.forEach(g => { cur.push(g); acc += wt(g); if (acc >= tr * (parts.length + 1) / cols && parts.length < cols - 1) { parts.push(cur); cur = []; } });
+      parts.push(cur); return parts.filter(x => x.length);
+    }
+    function layout(o, dry) {
+      let y = TOP; y += header(y, o.h, dry) + (o.h >= 30 ? 7 : 4);
+      const parts = split(o.cols, o.f), gap = 5, cw = (W - gap * (parts.length - 1)) / parts.length;
+      let hmax = 0; parts.forEach((P, i) => { hmax = Math.max(hmax, table(P, M + i * (cw + gap), y, cw, o, i === parts.length - 1, dry)); });
+      return y + hmax;
+    }
+    const tries = [
+      { f: 'rows', fs: 13, pad: 2.6, h: 34, cols: 1, code: 1 }, { f: 'rows', fs: 11.5, pad: 1.8, h: 34, cols: 1, code: 1 }, { f: 'rows', fs: 10, pad: 1.2, h: 27, cols: 1, code: 1 },
+      { f: 'cmp', fs: 11, pad: 1.8, h: 27, cols: 1, code: 1 }, { f: 'cmp', fs: 9.5, pad: 1.2, h: 27, cols: 1, code: 1 }, { f: 'cmp', fs: 8.5, pad: 0.9, h: 20, cols: 1, code: 1 },
+      { f: 'cmp', fs: 8.5, pad: 0.9, h: 20, cols: 2, code: 0 }, { f: 'cmp', fs: 7.5, pad: 0.7, h: 20, cols: 2, code: 0 }
+    ];
+    for (let c = 2; c <= 3; c++) for (let fs = 7; fs >= 2.5; fs -= 0.5) tries.push({ f: 'cmp', fs, pad: Math.max(0.25, fs * 0.08), h: 20, cols: c, code: 0 });
+    const FOOT = 5;
+    let pick = tries[tries.length - 1];
+    for (const o of tries) { if (layout(o, true) <= BOT - FOOT) { pick = o; break; } }
+    layout(pick, false);
+    font('normal', 7); doc.setTextColor(90);
+    doc.text(pt(`Scatola ${box.n} · ${G.length} articoli · ${n} pezzi`), M, 297 - 8);
+    doc.text(pt(`Stampato il ${new Date().toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' })}`), M + W, 297 - 8, { align: 'right' });
+    return doc;
+  }
+  function pdfOut(box, after, win) {
+    const doc = pdfSheet(box), name = `Scatola ${box.n}.pdf`, blob = doc.output('blob');
+    const url = URL.createObjectURL(blob);
+    setTimeout(() => URL.revokeObjectURL(url), 10 * 60 * 1000);
+    const openTab = () => {
+      if (win) { try { win.location.href = url; } catch (e) { win.close(); dl(); } return; }
+      const w = window.open(url, '_blank'); if (!w) dl();
+    };
+    const dl = () => { const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); };
+    if (IOS) {
+      let file = null; try { file = new File([blob], name, { type: 'application/pdf' }); } catch (e) { file = null; }
+      if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+        if (win) win.close();
+        navigator.share({ files: [file], title: `Scatola ${box.n}` }).catch(err => { if (!err || err.name !== 'AbortError') openTab(); });
+        toast('Tocca «Stampa» nel menu che si apre');
+        if (after) after(); return;
+      }
+    }
+    openTab();
+    toast(`Foglio della scatola ${box.n} aperto: stampalo da lì`);
+    if (after) after();
+  }
   function printBox(box, after) {
+    if (WEBKIT) {
+      if (window.jspdf && window.jspdf.jsPDF) { try { pdfOut(box, after); } catch (e) { printHtml(box, after); } return; }
+      // libreria non ancora pronta: la finestra si apre subito (dal tocco), il PDF arriva appena pronto
+      const win = IOS ? null : window.open('', '_blank');
+      loadPdf().then(() => pdfOut(box, after, win)).catch(() => { if (win) win.close(); printHtml(box, after); });
+      return;
+    }
+    printHtml(box, after);
+  }
+  function printHtml(box, after) {
     let fr0 = document.getElementById('bx-pf');
     if (fr0) fr0.remove();
     fr0 = document.createElement('iframe'); fr0.id = 'bx-pf'; fr0.setAttribute('aria-hidden', 'true'); fr0.tabIndex = -1;
@@ -583,19 +738,7 @@
     d.open(); d.write(sheetHtml(box)); d.close();
     try { fitOne(d, box); } catch (e) { /* foglio normale */ }
     let done = false;
-    const fin = () => { if (done) return; done = true; window.removeEventListener('afterprint', fin); document.documentElement.classList.remove('bx-printing'); if (after) after(); };
-    const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-    if (ios) {
-      // Safari su iPhone/iPad stampa la pagina intera anche se si chiede la stampa del riquadro: il foglio va nella pagina
-      let host = document.getElementById('bx-print'); if (!host) { host = document.createElement('div'); host.id = 'bx-print'; document.body.appendChild(host); }
-      const sh = host.shadowRoot || host.attachShadow({ mode: 'open' });
-      sh.innerHTML = `<style>${PCSS}</style>` + d.getElementById('bd').outerHTML;
-      fr0.remove();
-      document.documentElement.classList.add('bx-printing');
-      window.addEventListener('afterprint', fin);
-      setTimeout(() => { try { window.print(); } catch (e) { /* stampa non disponibile */ } setTimeout(fin, 800); }, 30);
-      return;
-    }
+    const fin = () => { if (done) return; done = true; if (after) after(); };
     try { w.addEventListener('afterprint', fin); } catch (e) { /* niente */ }
     setTimeout(() => { try { w.focus(); w.print(); } catch (e) { /* stampa non disponibile */ } setTimeout(fin, 800); }, 30);
   }
@@ -759,6 +902,7 @@
     C = ctx && typeof ctx === 'object' ? ctx : {};
     if (!document.getElementById('bx-css')) { const st = document.createElement('style'); st.id = 'bx-css'; st.textContent = BXCSS; document.head.appendChild(st); }
     preconnect();
+    if (WEBKIT) setTimeout(() => loadPdf().catch(() => {}), 300);
     S = load(); view = 'box'; mob = false; det = null; qty = {}; fr = [{ s: '', q: '' }];
     root = document.createElement('div'); root.setAttribute('aria-label', 'Scatole inventario');
     document.body.appendChild(root);
@@ -780,5 +924,5 @@
     document.removeEventListener('keydown', onKey);
     root.remove(); root = null; det = null; document.documentElement.style.overflow = '';
   }
-  window.CDC_BOX = { open: openBox, close };
+  window.CDC_BOX = { open: openBox, close, pdf: box => loadPdf().then(() => pdfSheet(box)) };
 })();
