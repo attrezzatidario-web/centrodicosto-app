@@ -1,4 +1,4 @@
-/* Scatole inventario (v310): prodotti JRC, Payper e Linea libera (a mano) → foglio A4 orizzontale da attaccare sulla scatola.
+/* Scatole inventario (v311): prodotti JRC, Payper e Linea libera (a mano) → foglio A4 orizzontale da attaccare sulla scatola.
    Catalogo diviso per categorie come nei Preventivi. Stato salvato sul dispositivo (localStorage «cdc_box»).
    Apertura: window.CDC_BOX.open(ctx) dal pulsante in Preventivi; ctx (facoltativo) = { load(sup), hex(nome colore), groups(), groupOf(classe), cover(articolo) } da app.js,
    così il catalogo già caricato nei Preventivi non si scarica di nuovo. */
@@ -383,11 +383,21 @@
   .bx-szc .bx-step button{width:28px;height:28px;border-radius:8px}
   .bx-szc .bx-step button svg{width:13px;height:13px}
   .bx-szc .bx-step input{width:44px;height:28px;font-size:15px}
-  /* scheda articolo: un contatore per taglia */
-  .bx-mc .bx-step{width:100%;justify-content:space-between}
-  .bx-mc .bx-step input{flex:1;width:auto;min-width:48px}
-  .bx-mc.has .bx-step{border-color:var(--accent,#3362ab)}
-  .bx-mc.has .bx-step button[data-d="1"]{background:var(--accent,#3362ab);color:#fff}
+  /* scheda articolo (v311): una casella per taglia, un solo riquadro, contatore a griglia fissa (non può uscire dai bordi) */
+  .bx .bx-mx{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:10px}
+  .bx .bx-mc{display:block;padding:12px 10px 10px;border:1px solid var(--line,#e7e7e3);border-radius:14px;background:var(--surface,#fff);transition:border-color .15s,background .15s,box-shadow .15s}
+  .bx .bx-mc>span{display:block;text-align:center;font-size:13px;font-weight:700;letter-spacing:.4px;color:var(--ink-2,#52525b);margin:0 0 8px}
+  .bx .bx-mc .bx-step{display:grid;grid-template-columns:34px minmax(0,1fr) 34px;align-items:center;width:100%;gap:4px;padding:0;border:0;border-radius:10px;background:var(--bg,#f4f4f2)}
+  .bx .bx-mc .bx-step button{width:34px;height:38px;border-radius:10px;background:transparent;color:var(--ink-2,#52525b)}
+  .bx .bx-mc .bx-step button[data-d="1"]{background:transparent;color:var(--accent,#3362ab)}
+  .bx .bx-mc .bx-step input{width:100%;height:38px;font-size:19px;font-weight:600}
+  .bx .bx-mc .bx-step input:focus{background:transparent;box-shadow:inset 0 -2px 0 var(--accent,#3362ab);border-radius:0}
+  @media (hover:hover){.bx .bx-mc .bx-step button:hover{background:rgba(0,0,0,.06)}.bx .bx-mc .bx-step button[data-d="1"]:hover{background:var(--accent-soft,#eaf0fa)}}
+  .bx .bx-mc.has{border-color:var(--accent,#3362ab);box-shadow:0 0 0 1px var(--accent,#3362ab) inset;background:var(--accent-soft,#eaf0fa)}
+  .bx .bx-mc.has>span{color:var(--accent,#3362ab)}
+  .bx .bx-mc.has .bx-step{background:var(--surface,#fff)}
+  .bx .bx-mc.has .bx-step button[data-d="1"]{background:var(--accent,#3362ab);color:#fff}
+  .bx .bx-mc.has .bx-step input{color:var(--accent,#3362ab)}
   @media (pointer:coarse){
     .bx-step{padding:3px;border-radius:13px}
     .bx-step button{width:40px;height:40px;border-radius:10px}
@@ -398,9 +408,16 @@
     .bx-szc .bx-step button svg{width:15px;height:15px}
     .bx-szc .bx-step input{width:50px;height:36px;font-size:16px}
   }
+  @media (pointer:coarse){
+    .bx .bx-mc .bx-step{grid-template-columns:44px minmax(0,1fr) 44px}
+    .bx .bx-mc .bx-step button{width:44px;height:46px}
+    .bx .bx-mc .bx-step input{height:46px;font-size:20px}
+  }
   @media (max-width:760px){
-    .bx-mc .bx-step{width:auto}
-    .bx-mc .bx-step input{flex:none;width:60px}
+    .bx .bx-mx{grid-template-columns:1fr;gap:8px}
+    .bx .bx-mc{display:grid;grid-template-columns:minmax(0,1fr) 168px;align-items:center;padding:8px 8px 8px 16px}
+    .bx .bx-mc>span{text-align:left;font-size:17px;margin:0;color:var(--ink,#18181b)}
+  }
   }
 `;
 
