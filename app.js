@@ -4191,6 +4191,10 @@
   }
   // v111: scansione nel preventivo — cerca il codice negli articoli del magazzino e nei cataloghi dei fornitori
   async function pvScanFind(code) {
+    // v317: codici a barre Payper/JRC → prodotto, colore e taglia del catalogo
+    await supBcLoad().catch(() => null);
+    const hb = supBcHit(code);
+    if (hb) { const cat0 = await pvLoad(hb[0]).catch(() => null), it0 = cat0 && cat0.items.find(x => x.id === hb[1]); if (it0) { const c0 = it0.c.find(x => String(x[0]) === String(hb[2])); return { sup: hb[0], it: it0, c: c0 || it0.c[0], sz: c0 ? (it0.sz.find(z => String(z).toUpperCase() === String(hb[3]).toUpperCase()) || '') : '' }; } }
     const k = codeKey(code), a = artByCode(code);
     const S = pvGSups().filter(s => s !== 'mag');
     if (S.some(s => !pvCats[s])) await Promise.all(S.map(s => pvLoad(s).catch(() => null)));
@@ -4209,13 +4213,13 @@
       if (first) { first = false; if (pvGSups().some(s => s !== 'mag' && !pvCats[s])) { const m = document.querySelector('.scn-msg'); if (m) m.innerHTML = '<span>Carico i cataloghi…</span>'; } }
       const r = await pvScanFind(code); if (!r) return { ok: false, msg: `Codice ${code} non trovato` };
       const p = pvGet(id); if (!p) return { ok: false, msg: 'Preventivo non trovato' };
-      const cat = pvCats[r.sup], it = r.it, c = r.c, sz = it.sz[0];
+      const cat = pvCats[r.sup], it = r.it, c = r.c, sz = r.sz || it.sz[0];
       const ex = p.righe.find(x => x.sup === r.sup && x.it === it.id && x.c === c[0]);
       if (ex) ex.q[sz] = num(ex.q[sz]) + 1;
       else p.righe.push({ sup: r.sup, it: it.id, n: it.n, cl: it.cl, c: c[0], cn: c[1], sz: it.sz, q: { [sz]: 1 }, p: pvPubFor(p, it.id, c[0]), man: false, sc: 0, ...(cat.tool ? { tool: 1 } : {}) });
       pvSave(p);
       const l = ex || p.righe[p.righe.length - 1];
-      return { ok: true, msg: `${it.n}${it.sz.length > 1 ? ' · taglia ' + sz + ' (cambiala nel preventivo)' : ''} · ${fmtNum(pvLineQ(l), 0)} pz` };
+      return { ok: true, msg: `${it.n}${r.c && it.c.length > 1 ? ' · ' + r.c[1] : ''}${it.sz.length > 1 ? ' · taglia ' + sz + (r.sz ? '' : ' (cambiala nel preventivo)') : ''} · ${fmtNum(pvLineQ(l), 0)} pz` };
     } });
   }
   // v114: dal preventivo al DDT di vendita o alla fattura (stesse righe, prezzi, sconti e personalizzazioni)
@@ -8510,7 +8514,95 @@
   function artByCode(code) {
     const k = codeKey(code); if (!k) return null;
     const A = GX.art(), z = k.replace(/^0+/, '');
-    return A.find(a => codeKey(a.barcode) === k) || A.find(a => codeKey(a.codice) === k) || A.find(a => codeKey(a.codForn) === k) || (z && z !== k ? A.find(a => codeKey(a.barcode).replace(/^0+/, '') === z) : null) || null;
+    return A.find(a => codeKey(a.barcode) === k) || A.find(a => codeKey(a.codice) === k) || A.find(a => codeKey(a.codForn) === k) || (z && z !== k ? A.find(a => codeKey(a.barcode).replace(/^0+/, '') === z) : null) || (supBcHit(k) ? artBySup(supBcHit(k)) : null) || null;
+  }
+  /* v317: codici a barre dei fornitori (bc-payper.json, bc-jrc.json: gli stessi delle Scatole inventario, senza prezzi)
+     EAN → [fornitore, id articolo del catalogo, codice colore, taglia]. Valgono in tutto il gestionale:
+     artByCode (magazzino, DDT, carico/scarico, documenti interni), ricerca e scansione dei Preventivi. */
+  const SUP_BC = { payper: 'bc-payper.json?v=314', jrc: 'bc-jrc.json?v=314' };
+  let supBcM = null, supBcP = null;
+  function supBcLoad() {
+    if (supBcM) return Promise.resolve(supBcM);
+    if (!supBcP) supBcP = Promise.all(Object.entries(SUP_BC).map(([k, f]) => fetch(f).then(r => r.ok ? r.json() : null).then(j => [k, j]).catch(() => [k, null]))).then(L => {
+      const m = new Map();
+      L.forEach(([k, j]) => { if (!j || !j.d) return; Object.entries(j.d).forEach(([id, cs]) => Object.entries(cs).forEach(([cc, str]) => String(str).split(String(str).indexOf('|') >= 0 ? '|' : ',').forEach(x => { const i = x.lastIndexOf(':'); if (i < 0) return; const c = x.slice(i + 1); m.set(c[0] === '=' ? c.slice(1) : (j.pre || '') + c, [k, id, cc, x.slice(0, i)]); }))); });
+      return supBcM = m;
+    }).catch(e => { supBcP = null; throw e; });
+    return supBcP;
+  }
+  const supBcHit = code => { const k = String(code || '').replace(/\D/g, ''); if (!supBcM || k.length < 8 || k.length > 14) return null; return supBcM.get(k) || (k.length === 12 ? supBcM.get('0' + k) : null) || null; };
+  // prepara codici e cataloghi (Payper e JRC) prima di una lettura: chiamata da scanOpen, Magazzino e Preventivi
+  function supBcWarm() { const p = supBcLoad().catch(() => null); Object.keys(SUP_BC).forEach(s => { if (PV_SUP[s] && !pvCats[s]) pvLoad(s).catch(() => {}); }); return p; }
+  // articolo di magazzino collegato a quel prodotto, colore e taglia (se c'è solo senza taglia, quello)
+  function artBySup(h) {
+    if (!h) return null; const [sup, id, cc, sz] = h; let best = null;
+    for (const a of GX.art()) { if (!String(a.codForn || '').trim()) continue; const L = mgLink(a); if (!L || L.sup !== sup || L.it.id !== id || String(L.c[0]) !== String(cc)) continue; if (L.sz && String(L.sz).toUpperCase() === String(sz).toUpperCase()) return a; if (!L.sz && !best) best = a; }
+    return best;
+  }
+  // descrizione per un articolo nuovo collegato al catalogo («NOME · COLORE · tg M», come i collegamenti v244)
+  function supBcArt(h, code) {
+    const cat = pvCats[h[0]], it = cat && cat.items.find(x => x.id === h[1]), c = it && it.c.find(x => String(x[0]) === String(h[2]));
+    if (!it) return { barcode: code };
+    return { barcode: code, codForn: h[2], fornitore: (PV_SUP[h[0]] || {}).n || '', descrizione: [it.n, c ? String(c[1]).toUpperCase() : '', h[3] ? 'tg ' + h[3] : ''].filter(Boolean).join(' · ') };
+  }
+  const supBcLabel = h => { const cat = pvCats[h[0]], it = cat && cat.items.find(x => x.id === h[1]), c = it && it.c.find(x => String(x[0]) === String(h[2])); return [(PV_SUP[h[0]] || {}).n, it ? it.n : h[1], c ? c[1] : '', h[3]].filter(Boolean).join(' · '); };
+  // apre nei Preventivi il prodotto del codice, sul colore e sulla taglia giusti (+1 nella griglia)
+  async function pvOpenEan(code) {
+    await supBcLoad().catch(() => null);
+    const h = supBcHit(code); if (!h) return false;
+    let cat; try { cat = await pvLoad(h[0]); } catch { toast('Catalogo non disponibile'); return true; }
+    const it = cat && cat.items.find(x => x.id === h[1]); if (!it) { toast(`Codice ${code}: prodotto non presente nel catalogo`); return true; }
+    const c = it.c.find(x => String(x[0]) === String(h[2])), si = it.sz.findIndex(z => String(z).toUpperCase() === String(h[3]).toUpperCase());
+    const k = c && si >= 0 && c[3].includes(si) ? c[0] + '|' + it.sz[si] : '';
+    if (k) { const q = pvGridQ[it.id] = pvGridQ[it.id] || {}; q[k] = (num(q[k]) || 0) + 1; }
+    pvSup = h[0]; pvItem = it.id; pvAll = false; pvFromAll = true; pvTab = 'cat'; pvEdit = '';
+    if (view !== 'preventivi') location.hash = '#preventivi'; else renderPv();
+    window.scrollTo(0, 0);
+    setTimeout(() => { const inp = k && document.querySelector(`[data-pvq="${CSS.escape(k)}"]`); if (inp) { inp.scrollIntoView({ block: 'center', behavior: 'smooth' }); const td = inp.closest('td'); if (td) { td.classList.remove('pv-hit'); void td.offsetWidth; td.classList.add('pv-hit'); } } }, 120);
+    toast(`${it.n}${c ? ' · ' + c[1] : ''}${k ? ' · ' + it.sz[si] + ' (' + pvGridQ[it.id][k] + ')' : h[3] ? ' · taglia ' + h[3] + ' non nel catalogo' : ''}`);
+    return true;
+  }
+  // pistola lettore (USB/Bluetooth) nel gestionale: cifre velocissime + Invio. Nei Preventivi apre il prodotto,
+  // nel Magazzino apre l'articolo. Dentro gli altri campi la lettura resta al campo (DDT, carichi… usano artByCode).
+  const gunK = { s: '', t0: 0, last: 0, el: null, val: null };
+  document.addEventListener('keydown', e => {
+    if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector('.bx') || !$('#sheet').hidden) return;
+    const now = performance.now();
+    if (e.key && e.key.length === 1 && e.key >= '0' && e.key <= '9') {
+      if (now - gunK.last > 80) { gunK.s = ''; gunK.t0 = now; gunK.el = document.activeElement; gunK.val = gunK.el && 'value' in gunK.el ? gunK.el.value : null; if (view === 'preventivi' || view === 'magazzino') supBcWarm(); }
+      gunK.s += e.key; gunK.last = now; return;
+    }
+    if (e.key === 'Enter' && gunK.s.length >= 8 && now - gunK.last < 120 && (gunK.last - gunK.t0) / Math.max(1, gunK.s.length - 1) < 45) {
+      const el = gunK.el, free = !el || el === document.body || ['pv-gq', 'pv-q', 'mg-q'].includes(el.id) || !/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName);
+      if (!free || (view !== 'preventivi' && view !== 'magazzino')) { gunK.s = ''; return; }
+      e.preventDefault(); e.stopImmediatePropagation();
+      const code = gunK.s; gunK.s = '';
+      if (el && gunK.val != null && 'value' in el && el.value !== gunK.val) { el.value = gunK.val; el.dispatchEvent(new Event('input', { bubbles: true })); }
+      codeGo(code);
+      return;
+    }
+    // codice scritto a mano nella ricerca dei Preventivi o del Magazzino + Invio
+    if (e.key === 'Enter' && document.activeElement && ['pv-gq', 'pv-q', 'mg-q'].includes(document.activeElement.id) && /^\d{8,14}$/.test(document.activeElement.value.trim())) {
+      const v = document.activeElement.value.trim(); supBcWarm();
+      if (supBcM && !supBcHit(v) && !artByCode(v)) { gunK.s = ''; return; }
+      e.preventDefault(); e.stopImmediatePropagation(); gunK.s = ''; codeGo(v); return;
+    }
+    if (e.key !== 'Shift') gunK.s = '';
+  }, true);
+  // alla prima cifra digitata (anche nei moduli DDT, carico/scarico…) i codici dei fornitori si preparano, se servono
+  const supBcNeeded = () => view === 'preventivi' || GX.art().some(a => String(a.codForn || '').trim() && SUP_BC[mgSupKey(a)]);
+  document.addEventListener('keydown', e => { if (!supBcM && !supBcP && e.key && e.key.length === 1 && e.key >= '0' && e.key <= '9' && supBcNeeded()) supBcWarm(); }, true);
+  // codice letto o scritto nella ricerca: Preventivi → prodotto del catalogo; Magazzino → articolo (o nuovo articolo collegato)
+  async function codeGo(code) {
+    if (view === 'preventivi') { if (!(await pvOpenEan(code))) toast(`Codice ${code} non trovato nei cataloghi`); return; }
+    if (view === 'magazzino') {
+      await supBcWarm(); const h = supBcHit(code);
+      if (h && !pvCats[h[0]]) await pvLoad(h[0]).catch(() => null);
+      const a = artByCode(code);
+      if (a) { toast(a.descrizione); artForm(a); return; }
+      if (h) { if (confirm(`${supBcLabel(h)}\n\nNon è ancora nel magazzino. Lo aggiungo come articolo nuovo?`)) artForm(supBcArt(h, code)); return; }
+      toast(`Codice ${code} non trovato`);
+    }
   }
   // gli articoli che non hanno ancora un codice interno lo ricevono in automatico (una volta)
   let artFixDone = false;
@@ -8526,6 +8618,7 @@
   const DOC_IC = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>';
   const SCAN_IC = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3"/><path d="M7 8v8M10 8v8M13 8v8M16.5 8v8"/></svg>';
   async function scanOpen(o) {
+    supBcWarm(); // v317: codici a barre Payper/JRC pronti per artByCode e per i Preventivi
     try { await loadLib('scan.js?v=1'); } catch { return toast('Lettore non disponibile: controlla la connessione'); }
     if (!window.CDC_SCAN) return toast('Lettore non disponibile');
     return window.CDC_SCAN.open(o);
@@ -8747,8 +8840,8 @@
   // dalla lista del magazzino: apre l'articolo letto, o ne crea uno nuovo con quel codice a barre
   function magScan() {
     let found = null, code = '';
-    scanOpen({ title: 'Cerca in magazzino', hint: 'Inquadra il codice a barre dell\'articolo', onCode: c => { code = c; found = artByCode(c); return found ? { ok: true, msg: found.descrizione } : { ok: true, msg: 'Articolo nuovo: ' + c }; },
-      onClose: n => { if (!n) return; setTimeout(() => { if (found) artForm(found); else if (confirm(`Nessun articolo con il codice ${code}. Crearne uno nuovo?`)) artForm({ barcode: code }); }, 280); } });
+    scanOpen({ title: 'Cerca in magazzino', hint: 'Inquadra il codice a barre dell\'articolo', onCode: async c => { code = c; await supBcWarm(); const h = supBcHit(c); if (h && !pvCats[h[0]]) await pvLoad(h[0]).catch(() => null); found = artByCode(c); return found ? { ok: true, msg: found.descrizione } : { ok: true, msg: h ? supBcLabel(h) + ' · non è nel magazzino' : 'Articolo nuovo: ' + c }; },
+      onClose: n => { if (!n) return; setTimeout(() => { if (found) return artForm(found); const h = supBcHit(code); if (h) { if (confirm(`${supBcLabel(h)}\n\nNon è ancora nel magazzino. Lo aggiungo come articolo nuovo?`)) artForm(supBcArt(h, code)); } else if (confirm(`Nessun articolo con il codice ${code}. Crearne uno nuovo?`)) artForm({ barcode: code }); }, 280); } });
   }
   const giacMap = mag => { const M = new Map(); GX.mov().forEach(m => { if (mag && magOf(m) !== mag) return; M.set(m.articolo, r2((M.get(m.articolo) || 0) + num(m.quantita))); }); kitFill(M); return M; };
   /* ---------- v292: articoli composti (kit / distinta base) ----------
@@ -9232,6 +9325,7 @@
     sub('Articoli, giacenze, carichi e scarichi');
     if (GX.art().some(a => !String(a.codice || '').trim())) setTimeout(artFixCodes, 0);
     if (mgMag && !MAGS().includes(mgMag)) mgMag = '';
+    if (!supBcM && !supBcP && supBcNeeded()) setTimeout(supBcWarm, 1500); // v317: codici a barre Payper/JRC pronti per la pistola
     const A = GX.art().slice().sort((a, b) => String(a.descrizione).localeCompare(String(b.descrizione), 'it')), G = giacMap(mgMag), q = nh(mgQ);
     const low = a => num(a.scorta) > 0 && (G.get(a.id) || 0) <= num(a.scorta);
     const mgIva = a => ivaOn ? 1 + ivaRate(a) : 1, val = A.reduce((s, a) => s + (kitV(a.id) ? 0 : Math.max(0, G.get(a.id) || 0) * num(a.costo) * mgIva(a)), 0); // v292: i kit componibili non si contano (il valore è nei componenti)

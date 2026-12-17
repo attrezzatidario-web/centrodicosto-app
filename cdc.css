@@ -4615,3 +4615,7 @@ mark { background: color-mix(in srgb, #f5b301 40%, transparent); color: inherit;
 /* v303: pulsante «Scatole inventario» nei Preventivi (scatole.js) */
 #pv-box { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 30%, var(--line)); background: var(--accent-soft); }
 #pv-box:hover { border-color: var(--accent); }
+/* v317: cella della griglia del preventivo aperta da un codice a barre */
+@keyframes pvhit { 0% { box-shadow: 0 0 0 0 rgba(51,98,171,.6); background: var(--accent-soft); } 100% { box-shadow: 0 0 0 14px rgba(51,98,171,0); } }
+.pv-szc.pv-hit { animation: pvhit .8s ease-out 2; background: var(--accent-soft); }
+.pv-szc.pv-hit .pv-qi { border-color: var(--accent); font-weight: 700; color: var(--accent); }
