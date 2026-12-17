@@ -1,4 +1,4 @@
-/* Scatole inventario (v308): prodotti JRC, Payper e Linea libera (a mano) → foglio A4 orizzontale da attaccare sulla scatola.
+/* Scatole inventario (v309): prodotti JRC, Payper e Linea libera (a mano) → foglio A4 orizzontale da attaccare sulla scatola.
    Catalogo diviso per categorie come nei Preventivi. Stato salvato sul dispositivo (localStorage «cdc_box»).
    Apertura: window.CDC_BOX.open(ctx) dal pulsante in Preventivi; ctx (facoltativo) = { load(sup), hex(nome colore), groups(), groupOf(classe), cover(articolo) } da app.js,
    così il catalogo già caricato nei Preventivi non si scarica di nuovo. */
@@ -376,6 +376,12 @@
     .bx-fg{grid-template-columns:1fr}
     .bx-sl-h,.bx-sl-r{grid-template-columns:1fr 100px 42px}
   }
+  /* v309: numeri a 2-4 cifre sempre interi (prima da 10 in su si tagliava la seconda cifra) */
+  .bx .bx-step input{padding:0;min-width:0;-webkit-appearance:none;appearance:textfield;text-overflow:clip}
+  .bx #bx-num{width:68px}
+  .bx .bx-szc .bx-step input,.bx .bx-r .bx-szc .bx-step input{width:50px}
+  .bx .bx-mc .bx-step input{min-width:56px}
+  @media (pointer:coarse){.bx .bx-szc .bx-step input,.bx .bx-r .bx-szc .bx-step input{width:54px}.bx #bx-num{width:72px}}
   @media (prefers-reduced-motion:reduce){.bx *{animation:none!important;transition:none!important}}`;
 
   /* foglio di stampa: documento a parte in un riquadro nascosto (il browser non deve impaginare tutto il gestionale) */
