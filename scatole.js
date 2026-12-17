@@ -1,4 +1,4 @@
-/* Scatole inventario (v306): prodotti JRC, Payper e Linea libera (a mano) → foglio A4 verticale da attaccare sulla scatola.
+/* Scatole inventario (v307): prodotti JRC, Payper e Linea libera (a mano) → foglio A4 orizzontale da attaccare sulla scatola.
    Catalogo diviso per categorie come nei Preventivi. Stato salvato sul dispositivo (localStorage «cdc_box»).
    Apertura: window.CDC_BOX.open(ctx) dal pulsante in Preventivi; ctx (facoltativo) = { load(sup), hex(nome colore), groups(), groupOf(classe), cover(articolo) } da app.js,
    così il catalogo già caricato nei Preventivi non si scarica di nuovo. */
@@ -331,7 +331,7 @@
   @media (prefers-reduced-motion:reduce){.bx *{animation:none!important;transition:none!important}}`;
 
   /* foglio di stampa: documento a parte in un riquadro nascosto (il browser non deve impaginare tutto il gestionale) */
-  const PCSS = `@page{size:A4 portrait;margin:11mm 12mm}
+  const PCSS = `@page{size:A4 landscape;margin:0}
   *{box-sizing:border-box}:host,html,body{display:block;margin:0;background:#fff;color:#000;font-family:"Helvetica Neue",Helvetica,Arial,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
   .h{display:grid;grid-template-columns:1fr auto;border:2.5pt solid #000;border-radius:3mm;overflow:hidden}
   .l{padding:5mm 6mm;display:flex;flex-direction:column;justify-content:space-between}
@@ -356,7 +356,7 @@
   tr{page-break-inside:avoid}
   tfoot td{border-bottom:0;border-top:1.6pt solid #000;font-weight:800;font-size:13pt;padding-top:3mm}
   .f{margin-top:6mm;font-size:8.5pt;color:#555;display:flex;justify-content:space-between}
-  .bd{width:186mm}
+  .bd{width:297mm;padding:10mm 12mm}
   /* più righe → foglio più compatto, sempre su UNA pagina */
   .d1 td{font-size:11.5pt;padding:1.8mm 3mm}.d1 td.q{font-size:14pt}.d1 table{margin-top:5mm}
   .d2 td{font-size:10pt;padding:1.1mm 2.5mm}.d2 td.q{font-size:12pt}.d2 td.p small{display:inline;margin-left:2mm;font-size:7.5pt}.d2 table{margin-top:4mm}.d2 .r b{font-size:64pt}.d2 .l{padding:4mm 5mm}.d2 .m{margin-top:3mm}.d2 .m b{font-size:14pt}.d2 .f{margin-top:3mm}
@@ -556,23 +556,25 @@
   }
   // il foglio deve stare SEMPRE in una pagina A4: dal più grande al più compatto, poi due colonne, poi in scala
   function fitOne(d, box) {
-    const body = d.getElementById('bd'), H = 275 * 96 / 25.4 - 6; // altezza utile di A4 con i margini, in px
+    const body = d.getElementById('bd'), H = 190 * 96 / 25.4 - 6; // altezza utile di A4 orizzontale con i margini, in px
     const G = groups(box.items), n = tot(box.items), tb = d.getElementById('tb');
     const pgEl = d.getElementById('pg'), hOf = () => pgEl.getBoundingClientRect().height;
-    const tries = [['', 1, 0], ['d1', 1, 0], ['d2', 1, 0], ['d1', 1, 1], ['d2', 1, 1], ['d3', 1, 1], ['d3', 2, 1]];
+    const tries = [['', 1, 0], ['d1', 1, 0], ['d2', 1, 0], ['d1', 1, 1], ['d2', 1, 1], ['d1', 2, 1], ['d2', 2, 1], ['d3', 2, 1], ['d3', 3, 1]];
     for (const [cls, cols, cmp] of tries) {
-      body.className = cls; tb.innerHTML = tablesHtml(G, n, box.n, cols, cmp);
+      body.className = ('bd ' + cls).trim(); tb.innerHTML = tablesHtml(G, n, box.n, cols, cmp);
       if (hOf() <= H) return;
     }
     // ancora troppo lungo: tutto il foglio rimpicciolito in scala dentro UNA pagina
-    const k = Math.floor(H / hOf() * 1000) / 1000;
+    // il foglio si allarga di 1/k e si rimpicciolisce di k: si ripete perché allargando le righe vanno meno a capo
+    let k = H / hOf();
+    for (let i = 0; i < 4; i++) { pgEl.style.width = (273 / k) + 'mm'; const k2 = H / hOf(); if (Math.abs(k2 - k) < 0.005) { k = k2; break; } k = k2; }
+    pgEl.style.width = (273 / k) + 'mm'; k = Math.min(k, H / hOf()); k = Math.floor(k * 1000) / 1000;
     pgEl.style.transformOrigin = '0 0'; pgEl.style.transform = `scale(${k})`;
-    pgEl.style.width = (100 / k) + '%';
-    const lock = `height:${Math.floor(H)}px;overflow:hidden`;
-    d.documentElement.style.cssText = lock; d.body.style.cssText = lock; body.style.cssText = lock;
+    const lock = `height:${Math.floor(209 * 96 / 25.4)}px;overflow:hidden`;
+    d.documentElement.style.cssText = lock; d.body.style.cssText = lock; body.style.cssText = lock + ';width:297mm;padding:10mm 12mm';
   }
-  // Safari (Mac, iPhone, iPad e tutti i browser su iPhone/iPad) non rispetta «A4 verticale» della pagina:
-  // lì il foglio diventa un PDF A4 verticale già impaginato. Chrome, Edge, Firefox e Android stampano la pagina (più rapido).
+  // Safari (Mac, iPhone, iPad e tutti i browser su iPhone/iPad) non rispetta il formato della pagina (@page):
+  // lì il foglio diventa un PDF A4 orizzontale già impaginato. Chrome, Edge, Firefox e Android stampano la pagina (più rapido).
   const IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const WEBKIT = IOS || (/Safari\//.test(navigator.userAgent) && !/Chrome|Chromium|CriOS|Edg|OPR|Firefox|FxiOS|Android/.test(navigator.userAgent));
   const PDFLIB = 'lib-jspdf.min.js';
@@ -592,13 +594,13 @@
   function pdfSheet(box) {
     const { jsPDF } = window.jspdf;
     const G = groups(box.items), n = tot(box.items), sups = [...new Set(G.map(g => supN(g.f)))].join(' · ');
-    const M = 12, W = 186, TOP = 11, BOT = 297 - 12, PTMM = 0.3528;
-    const doc = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait', compress: true });
+    const M = 12, W = 273, TOP = 10, BOT = 210 - 11, PTMM = 0.3528;
+    const doc = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'landscape', compress: true });
     doc.setProperties({ title: `Scatola ${box.n}` });
     const font = (st, fs) => { doc.setFont('helvetica', st); doc.setFontSize(fs); };
     const tw = (t, st, fs) => { font(st, fs); return doc.getTextWidth(pt(t)); };
     function header(y, H, dry) {
-      const BW = H >= 30 ? 60 : H >= 24 ? 50 : 42;
+      const BW = H >= 30 ? 74 : H >= 24 ? 60 : 50;
       if (dry) return H;
       doc.setDrawColor(0); doc.setLineWidth(0.8); doc.roundedRect(M, y, W, H, 2.5, 2.5, 'S');
       doc.setFillColor(0); doc.roundedRect(M + W - BW, y, BW, H, 2.5, 2.5, 'F'); doc.rect(M + W - BW, y, 4, H, 'F');
@@ -684,16 +686,16 @@
     const tries = [
       { f: 'rows', fs: 13, pad: 2.6, h: 34, cols: 1, code: 1 }, { f: 'rows', fs: 11.5, pad: 1.8, h: 34, cols: 1, code: 1 }, { f: 'rows', fs: 10, pad: 1.2, h: 27, cols: 1, code: 1 },
       { f: 'cmp', fs: 11, pad: 1.8, h: 27, cols: 1, code: 1 }, { f: 'cmp', fs: 9.5, pad: 1.2, h: 27, cols: 1, code: 1 }, { f: 'cmp', fs: 8.5, pad: 0.9, h: 20, cols: 1, code: 1 },
-      { f: 'cmp', fs: 8.5, pad: 0.9, h: 20, cols: 2, code: 0 }, { f: 'cmp', fs: 7.5, pad: 0.7, h: 20, cols: 2, code: 0 }
+      { f: 'cmp', fs: 10, pad: 1.4, h: 24, cols: 2, code: 1 }, { f: 'cmp', fs: 9, pad: 1.1, h: 20, cols: 2, code: 1 }, { f: 'cmp', fs: 8.5, pad: 0.9, h: 20, cols: 2, code: 0 }, { f: 'cmp', fs: 8, pad: 0.8, h: 20, cols: 3, code: 0 }, { f: 'cmp', fs: 7.5, pad: 0.7, h: 20, cols: 3, code: 0 }
     ];
-    for (let c = 2; c <= 3; c++) for (let fs = 7; fs >= 2.5; fs -= 0.5) tries.push({ f: 'cmp', fs, pad: Math.max(0.25, fs * 0.08), h: 20, cols: c, code: 0 });
+    for (let c = 3; c <= 4; c++) for (let fs = 7; fs >= 2.5; fs -= 0.5) tries.push({ f: 'cmp', fs, pad: Math.max(0.25, fs * 0.08), h: 20, cols: c, code: 0 });
     const FOOT = 5;
     let pick = tries[tries.length - 1];
     for (const o of tries) { if (layout(o, true) <= BOT - FOOT) { pick = o; break; } }
     layout(pick, false);
     font('normal', 7); doc.setTextColor(90);
-    doc.text(pt(`Scatola ${box.n} · ${G.length} articoli · ${n} pezzi`), M, 297 - 8);
-    doc.text(pt(`Stampato il ${new Date().toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' })}`), M + W, 297 - 8, { align: 'right' });
+    doc.text(pt(`Scatola ${box.n} · ${G.length} articoli · ${n} pezzi`), M, 210 - 6);
+    doc.text(pt(`Stampato il ${new Date().toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' })}`), M + W, 210 - 6, { align: 'right' });
     return doc;
   }
   function pdfOut(box, after, win) {
