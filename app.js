@@ -8521,7 +8521,7 @@
   /* v317: codici a barre dei fornitori (bc-payper.json, bc-jrc.json: gli stessi delle Scatole inventario, senza prezzi)
      EAN → [fornitore, id articolo del catalogo, codice colore, taglia]. Valgono in tutto il gestionale:
      artByCode (magazzino, DDT, carico/scarico, documenti interni), ricerca e scansione dei Preventivi. */
-  const SUP_BC = { payper: 'bc-payper.json?v=314', jrc: 'bc-jrc.json?v=314', fischer: 'bc-fischer.json?v=319' };
+  const SUP_BC = { payper: 'bc-payper.json?v=314', jrc: 'bc-jrc.json?v=314', fischer: 'bc-fischer.json?v=319', milwaukee: 'bc-milwaukee.json?v=320' };
   let supBcM = null, supBcP = null;
   function supBcLoad() {
     if (supBcM) return Promise.resolve(supBcM);
