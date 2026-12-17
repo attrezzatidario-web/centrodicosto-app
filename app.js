@@ -274,7 +274,7 @@
     return 'w';
   }
   const SHEET_SEC = { Movimenti: 'attrezzatura', GLS: 'gls', Gasolio: 'gasolio', Fatture: 'fatture', Lyreco: 'lyreco', LyrecoFatture: 'lyreco', Amazon: 'amazon', AmazonArticoli: 'amazon', Clienti: 'clienti', Articoli: 'magazzino', MagMov: 'magazzino', DDT: 'vendite', Vendite: 'vendite', Incassi: 'incassi', Fornitori: 'fornitori', DocForn: 'fornitori', Dipendenti: 'dipendenti', Presenze: 'dipendenti', Assenze: 'dipendenti', Carte: 'notespese', Fondi: 'notespese', Spese: 'notespese', Estratti: 'notespese' };
-  const cfgSec = k => { k = String(k || ''); return /^pv:|^pvClienti$|^pvAcq|^pvLink|^pvList|^persList$|^servizi$|^pvRic/.test(k) ? 'preventivi' : /^tro:|^tr[A-Z]|^trClienti$|^torental/.test(k) ? 'torental' : /^fif?:|^fiFatt$/.test(k) ? 'fischer' : /^cnt/.test(k) ? 'cantieri' : 'impostazioni'; };
+  const cfgSec = k => { k = String(k || ''); return /^pv:|^pvClienti$|^pvAcq|^pvLink|^pvList|^persList$|^servizi$|^pvRic|^box:/.test(k) ? 'preventivi' : /^tro:|^tr[A-Z]|^trClienti$|^torental/.test(k) ? 'torental' : /^fif?:|^fiFatt$/.test(k) ? 'fischer' : /^cnt/.test(k) ? 'cantieri' : 'impostazioni'; };
   const opSec = op => op.sheet === 'Config' ? cfgSec(op.row ? op.row.chiave : op.id) : (SHEET_SEC[op.sheet] || 'impostazioni');
   const AREA_MOD = { gls: 'gls', gas: 'gasolio', ly: 'lyreco', am: 'amazon' };
   // la demo ricorda sul dispositivo il settore scelto; gli altri gestionali lo prendono dal registro «Gestionali»
@@ -6805,7 +6805,11 @@
   const loadLib = src => new Promise((res, rej) => { if (document.querySelector(`script[data-lib="${src}"]`)) return res(); const s = document.createElement('script'); s.src = src; s.dataset.lib = src; s.onload = res; s.onerror = () => rej(new Error('Libreria PDF non caricata')); document.head.appendChild(s); });
   // v304: Preventivi › «Scatole inventario» (scatole.js): JRC, Payper e Linea libera, foglio A4 per la scatola.
   // Usa i cataloghi già caricati dei Preventivi (pvLoad) e le stesse categorie (PV_GROUPS)
-  document.addEventListener('click', async e => { if (!e.target.closest || !e.target.closest('#pv-box')) return; try { await loadLib('scatole.js?v=307'); window.CDC_BOX.open({ load: s => pvLoad(s), hex: pvHex, groups: () => PV_GROUPS, groupOf: pvGroupOf, cover: pvCover }); } catch { toast('Sezione non disponibile: controlla la connessione e riprova'); } });
+  document.addEventListener('click', async e => { if (!e.target.closest || !e.target.closest('#pv-box')) return; try { await loadLib('scatole.js?v=308'); window.CDC_BOX.open({ load: s => pvLoad(s), hex: pvHex, groups: () => PV_GROUPS, groupOf: pvGroupOf, cover: pvCover,
+      // v308: scatole nel database (Config «box:…»), visibili da tutti i profili; permesso = Preventivi
+      cfg: () => db.config || {}, write: ops => write(ops), canWrite: () => isOwnerU() && !(me && me.ruolo === 'lettura') && secPerm('preventivi') === 'w', // i dipendenti: serve Code.gs con «box:» in cfgSec
+      uid: (() => { const s0 = String((me && (me.email || me.dip)) || 'locale').toLowerCase(); let h = 5381; for (let i = 0; i < s0.length; i++) h = ((h << 5) + h + s0.charCodeAt(i)) >>> 0; return h.toString(36); })(),
+      who: (me && me.nome) || '' }); } catch { toast('Sezione non disponibile: controlla la connessione e riprova'); } });
   const b64 = buf => { const u8 = new Uint8Array(buf); let s = ''; for (let i = 0; i < u8.length; i += 32768) s += String.fromCharCode.apply(null, u8.subarray(i, i + 32768)); return btoa(s); };
   let pdfFonts = null;
   const loadFonts = () => pdfFonts || (pdfFonts = Promise.all(['regular', 'semibold', 'bold'].map(w => fetch(`font-inter-${w}.ttf`).then(r => { if (!r.ok) throw new Error('font'); return r.arrayBuffer(); }).then(b => [w, b64(b)]))).catch(() => { pdfFonts = null; return null; }));

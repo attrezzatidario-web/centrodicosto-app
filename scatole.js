@@ -1,4 +1,4 @@
-/* Scatole inventario (v307): prodotti JRC, Payper e Linea libera (a mano) → foglio A4 orizzontale da attaccare sulla scatola.
+/* Scatole inventario (v308): prodotti JRC, Payper e Linea libera (a mano) → foglio A4 orizzontale da attaccare sulla scatola.
    Catalogo diviso per categorie come nei Preventivi. Stato salvato sul dispositivo (localStorage «cdc_box»).
    Apertura: window.CDC_BOX.open(ctx) dal pulsante in Preventivi; ctx (facoltativo) = { load(sup), hex(nome colore), groups(), groupOf(classe), cover(articolo) } da app.js,
    così il catalogo già caricato nei Preventivi non si scarica di nuovo. */
@@ -59,7 +59,55 @@
   }
   let saveT = 0;
   function save() { clearTimeout(saveT); saveT = setTimeout(saveNow, 250); }
-  function saveNow() { clearTimeout(saveT); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* spazio pieno o navigazione privata */ } }
+  function saveNow() { clearTimeout(saveT); try { S.dbT = Date.now(); localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* spazio pieno o navigazione privata */ } draftDb(); }
+
+  /* ---- database del gestionale (Config): le scatole si vedono da tutti i profili e dispositivi ----
+     «box:<n>» = scatola stampata { n, t, items, by, u }; «box:w:<utente>» = scatola in preparazione di quel profilo;
+     «box:s» = nomi e colori già usati nella Linea libera. Senza database (sezione aperta da sola) resta tutto sul dispositivo. */
+  const DB = () => !!(C.cfg && C.write);
+  const cfgAll = () => (C.cfg && C.cfg()) || {};
+  const canW = () => DB() && (!C.canWrite || C.canWrite());
+  const wKey = () => 'box:w:' + (C.uid || 'x');
+  const slim = items => (items || []).map(r => { const o = { f: r.f, n: r.n, c: r.c || '', s: r.s || '', q: r.q }; if (r.id) o.id = r.id; if (r.cc) o.cc = r.cc; if (r.img) o.img = r.img; return o; });
+  function dbBoxes() { const c = cfgAll(), L = []; Object.keys(c).forEach(k => { if (/^box:\d+$/.test(k) && c[k] && Array.isArray(c[k].items)) L.push(c[k]); }); return L; }
+  function dbPut(key, val) { if (!canW()) return false; try { C.write([{ action: 'upsert', sheet: 'Config', row: { chiave: key, valore: JSON.stringify(val) } }]); return true; } catch (e) { return false; } }
+  function dbDel(keys) { if (!canW() || !keys.length) return false; try { C.write(keys.map(k => ({ action: 'delete', sheet: 'Config', id: k }))); return true; } catch (e) { return false; } }
+  // numero libero: dopo tutte le scatole stampate (di tutti i profili) e quelle in preparazione degli altri
+  function nextN(after) {
+    let m = after || 0; dbBoxes().forEach(b => { m = Math.max(m, +b.n || 0); });
+    const c = cfgAll(); Object.keys(c).forEach(k => { if (/^box:w:/.test(k) && k !== wKey() && c[k] && c[k].items && c[k].items.length) m = Math.max(m, +c[k].n || 0); });
+    if (!DB()) S.hist.forEach(h => { m = Math.max(m, +h.n || 0); });
+    return m + 1;
+  }
+  // con il permesso di scrivere: elenco = database; senza (es. dipendente): database + scatole rimaste solo su questo dispositivo
+  function syncHist() { if (!DB()) return; const D = dbBoxes(); if (canW()) { S.hist = D; return; } const have = {}; D.forEach(b => { have[b.n] = 1; }); S.hist = D.concat((S.hist || []).filter(h => !have[h.n] && !h.u)); }
+  let draftT = 0, draftLast = '';
+  function draftDb() {
+    if (!canW()) return;
+    clearTimeout(draftT);
+    draftT = setTimeout(() => {
+      const v = { n: S.n, items: slim(S.items), edit: S.edit ? { n: S.edit.n, t: S.edit.t, back: S.edit.back ? { n: S.edit.back.n, items: slim(S.edit.back.items) } : null } : null, by: C.who || '' };
+      const js = JSON.stringify(v); if (js === draftLast) return; draftLast = js;
+      v.t = Date.now(); dbPut(wKey(), v);
+    }, 1200);
+  }
+  function draftFlush() { if (draftT) { clearTimeout(draftT); draftT = 0; draftLast = ''; const v = { n: S.n, items: slim(S.items), edit: S.edit || null, by: C.who || '', t: Date.now() }; if (canW()) dbPut(wKey(), v); } }
+  // all'apertura: scatola in preparazione dal database (se più recente), e caricamento delle scatole che erano solo su questo dispositivo
+  function dbInit() {
+    if (!DB()) return;
+    const c = cfgAll(), w = c[wKey()];
+    let loc = null; try { loc = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { loc = null; }
+    if (w && Array.isArray(w.items) && (!loc || !loc.dbT || (w.t || 0) > loc.dbT)) { S.n = Math.max(1, +w.n || 1); S.items = w.items; S.edit = w.edit || null; }
+    if (c['box:s']) { (c['box:s'].names || []).forEach(x => { if (!S.names.includes(x)) S.names.push(x); }); (c['box:s'].cols || []).forEach(x => { if (!S.cols.includes(x)) S.cols.push(x); }); }
+    if (canW()) {
+      const have = {}; dbBoxes().forEach(b => { have[b.n] = 1; });
+      const up = (S.hist || []).filter(h => h && Array.isArray(h.items) && !have[h.n] && !h.u); // solo quelle mai salvate nel database (le altre, se mancano, le ha eliminate qualcuno)
+      if (up.length) { try { C.write(up.map(h => ({ action: 'upsert', sheet: 'Config', row: { chiave: 'box:' + h.n, valore: JSON.stringify({ n: h.n, t: h.t || Date.now(), items: slim(h.items), by: C.who || '', u: Date.now() }) } }))); } catch (e) { /* riprova alla prossima apertura */ } }
+    }
+    syncHist();
+    // numero della scatola in preparazione: mai uno già stampato (da questo o da altri profili)
+    if (!S.edit) { const used = {}; S.hist.forEach(h => { used[h.n] = 1; }); if (!S.items.length || used[S.n]) S.n = nextN(); }
+  }
 
   function prep(j) {
     if (j._bx) return j;
@@ -415,11 +463,12 @@
       </div>`;
   }
   function histHtml() {
+    syncHist();
     const H = S.hist.map((h, i) => ({ ...h, _i: i })).sort((a, b) => b.n - a.n);
     return `<div class="bx-rh"><div style="display:flex;justify-content:space-between;align-items:center"><span class="bx-lab">Scatole stampate</span><button type="button" class="bx-b gh" data-bx="hist">Torna alla scatola ${S.n}</button></div>
-        <div class="bx-kp"><span><b>${H.length}</b> scatole</span><span><b>${H.reduce((a, h) => a + tot(h.items), 0)}</b> pezzi in tutto</span></div></div>
-      <div class="bx-rows">${H.length ? H.map(h => `<div class="bx-hr"><span class="nb">${h.n}</span><div class="t"><b>Scatola ${h.n}</b><small>${fmtD(h.t)} · ${groups(h.items).length} articoli · ${tot(h.items)} pezzi</small></div>
-          <button type="button" class="bx-b bx-ib" data-bxhp="${h._i}" title="Ristampa" aria-label="Ristampa la scatola ${h.n}">${ic('print')}</button><button type="button" class="bx-b bx-ib" data-bxho="${h._i}" title="Modifica" aria-label="Modifica la scatola ${h.n}">${ic('pen')}</button><button type="button" class="bx-del" data-bxhd="${h._i}" title="Elimina" aria-label="Elimina la scatola ${h.n}">${ic('trash')}</button></div>`).join('') + `<div class="bx-hx"><button type="button" class="bx-b gh" data-bx="hdelall" style="color:var(--danger,#e22726)">${ic('trash')}Elimina tutte le scatole stampate</button></div>` : `<div class="bx-rempty">${ic('hist')}<br>Nessuna scatola stampata su questo dispositivo.</div>`}</div>`;
+        <div class="bx-kp"><span><b>${H.length}</b> scatole</span><span>${DB() ? 'nel gestionale' : 'su questo dispositivo'}</span><span><b>${H.reduce((a, h) => a + tot(h.items), 0)}</b> pezzi in tutto</span></div></div>
+      <div class="bx-rows">${H.length ? H.map(h => `<div class="bx-hr"><span class="nb">${h.n}</span><div class="t"><b>Scatola ${h.n}</b><small>${fmtD(h.t)} · ${groups(h.items).length} articoli · ${tot(h.items)} pezzi${h.by ? ' · ' + esc(h.by) : ''}</small></div>
+          <button type="button" class="bx-b bx-ib" data-bxhp="${h._i}" title="Ristampa" aria-label="Ristampa la scatola ${h.n}">${ic('print')}</button><button type="button" class="bx-b bx-ib" data-bxho="${h._i}" title="Modifica" aria-label="Modifica la scatola ${h.n}">${ic('pen')}</button><button type="button" class="bx-del" data-bxhd="${h._i}" title="Elimina" aria-label="Elimina la scatola ${h.n}">${ic('trash')}</button></div>`).join('') + `<div class="bx-hx"><button type="button" class="bx-b gh" data-bx="hdelall" style="color:var(--danger,#e22726)">${ic('trash')}Elimina tutte le scatole stampate</button></div>` : `<div class="bx-rempty">${ic('hist')}<br>Nessuna scatola stampata.</div>`}</div>`;
   }
 
   /* ---- catalogo: categorie → articoli (come nei Preventivi) ---- */
@@ -745,8 +794,11 @@
     setTimeout(() => { try { w.focus(); w.print(); } catch (e) { /* stampa non disponibile */ } setTimeout(fin, 800); }, 30);
   }
   function remember(box) {
-    S.hist = S.hist.filter(h => h.n !== box.n); S.hist.push(JSON.parse(JSON.stringify(box)));
+    const v = { n: box.n, t: box.t || Date.now(), items: slim(box.items), by: C.who || '', u: Date.now() };
+    if (DB()) { if (!dbPut('box:' + box.n, v)) toast('Il tuo accesso non permette di salvare le scatole nel gestionale: restano su questo dispositivo'); }
+    S.hist = S.hist.filter(h => h.n !== box.n); S.hist.push(canW() ? v : Object.assign({}, v, { u: 0 }));
     if (S.hist.length > 400) S.hist = S.hist.slice(-400);
+    if (DB() && canW()) syncHist();
   }
 
   /* ---------- scatole stampate: modifica ed eliminazione ---------- */
@@ -772,6 +824,7 @@
     const h = S.hist[i]; if (!h) return;
     const ok = await ask(`Eliminare la scatola ${h.n}?`, `${tot(h.items)} pezzi · ${groups(h.items).length} articoli. Non si può annullare.`, 'Elimina', true);
     if (!ok) return;
+    if (DB()) dbDel(['box:' + h.n]);
     const k = S.hist.indexOf(h); if (k >= 0) S.hist.splice(k, 1);
     if (S.edit && S.edit.n === h.n) { endEdit(); }
     saveNow(); reSide(); toast(`Scatola ${h.n} eliminata`);
@@ -829,7 +882,7 @@
       case 'dclose': closeDet(); break;
       case 'slAdd': fr.push({ s: '', q: '' }); redrawSl(true); break;
       case 'clear': ask(`Svuotare la scatola ${S.n}?`, `Tolgo tutti gli articoli (${tot(S.items)} pezzi). Le scatole già stampate restano.`, 'Svuota', true).then(ok => { if (!ok) return; S.items = []; saveNow(); reSide(); toast(`Scatola ${S.n} svuotata`); }); break;
-      case 'hdelall': ask('Eliminare tutte le scatole stampate?', `Elimino ${S.hist.length} scatole dall'elenco. Non si può annullare.`, 'Elimina tutte', true).then(ok => { if (!ok) return; S.hist = []; if (S.edit) { S.edit = null; } saveNow(); reSide(); toast('Scatole stampate eliminate'); }); break;
+      case 'hdelall': ask('Eliminare tutte le scatole stampate?', `Elimino ${S.hist.length} scatole dall'elenco. Non si può annullare.`, 'Elimina tutte', true).then(ok => { if (!ok) return; if (DB()) dbDel(S.hist.map(h => 'box:' + h.n)); S.hist = []; if (S.edit) { S.edit = null; } saveNow(); reSide(); toast('Scatole stampate eliminate'); }); break;
       case 'edcancel': ask(`Annullare le modifiche alla scatola ${S.n}?`, 'La scatola stampata resta com\'era.', 'Annulla modifiche', true).then(ok => { if (!ok) return; endEdit(); toast('Modifiche annullate'); }); break;
       case 'edsave': { if (!S.edit) return; const n0 = S.n; remember({ n: S.n, t: S.edit.t || Date.now(), items: JSON.parse(JSON.stringify(S.items)) }); endEdit(); toast(`Scatola ${n0} aggiornata`); break; }
       case 'add': {
@@ -849,7 +902,7 @@
         const box = { n: S.n, t: Date.now(), items: JSON.parse(JSON.stringify(S.items)) }, next = d.bx === 'printnext';
         remember(box); saveNow();
         if (S.edit) { printBox(box, () => { endEdit(); toast(`Scatola ${box.n} aggiornata e stampata`); }); break; }
-        printBox(box, () => { if (next && S.n === box.n) { S.items = []; S.n = box.n + 1; saveNow(); reSide(); toast(`Scatola ${box.n} stampata · ora prepari la scatola ${S.n}`); } else reSide(); });
+        printBox(box, () => { if (next && S.n === box.n) { S.items = []; S.n = nextN(box.n); saveNow(); reSide(); toast(`Scatola ${box.n} stampata · ora prepari la scatola ${S.n}`); } else reSide(); });
         break;
       }
     }
@@ -876,6 +929,7 @@
     rows.forEach(r => addRow({ f: 'libera', id, n, c, s: r.s, q: r.q }));
     if (!S.names.some(x => norm(x) === norm(n))) S.names.unshift(n); S.names = S.names.slice(0, 300);
     if (c && !S.cols.some(x => norm(x) === norm(c))) S.cols.unshift(c); S.cols = S.cols.slice(0, 150);
+    if (canW()) dbPut('box:s', { names: S.names.slice(0, 300), cols: S.cols.slice(0, 150) });
     saveNow(); reSide();
     const k = rows.reduce((a, r) => a + r.q, 0);
     try { navigator.vibrate && navigator.vibrate(12); } catch (x) { /* niente */ }
@@ -906,6 +960,7 @@
     preconnect();
     if (WEBKIT) setTimeout(() => loadPdf().catch(() => {}), 300);
     S = load(); view = 'box'; mob = false; det = null; qty = {}; fr = [{ s: '', q: '' }];
+    try { dbInit(); } catch (e) { /* resta l'archivio del dispositivo */ }
     root = document.createElement('div'); root.setAttribute('aria-label', 'Scatole inventario');
     document.body.appendChild(root);
     // foto: dissolvenza quando arriva, simbolo se non si carica
@@ -914,7 +969,7 @@
     root.addEventListener('focusin', e => { const t = e.target; if (t.tagName === 'INPUT' && t.type === 'number') setTimeout(() => { try { t.select(); } catch (x) { /* niente */ } }, 0); });
     root.addEventListener('click', onClick); root.addEventListener('input', onInput); root.addEventListener('change', onChange); root.addEventListener('submit', onSubmit);
     document.addEventListener('keydown', onKey);
-    window.addEventListener('pagehide', saveNow); document.addEventListener('visibilitychange', saveNow);
+    window.addEventListener('pagehide', () => { saveNow(); draftFlush(); }); document.addEventListener('visibilitychange', () => { saveNow(); if (document.hidden) draftFlush(); });
     document.documentElement.style.overflow = 'hidden';
     render();
     // catalogo dell'altro fornitore in sottofondo: cambiando fornitore è già pronto
@@ -922,7 +977,7 @@
   }
   function close() {
     if (!root) return;
-    saveNow();
+    saveNow(); draftFlush();
     document.removeEventListener('keydown', onKey);
     root.remove(); root = null; det = null; document.documentElement.style.overflow = '';
   }
