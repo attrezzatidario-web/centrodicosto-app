@@ -1,4 +1,4 @@
-/* Scatole inventario (v312): prodotti JRC, Payper e Linea libera (a mano) → foglio A4 orizzontale da attaccare sulla scatola.
+/* Scatole inventario (v313): prodotti JRC, Payper e Linea libera (a mano) → foglio A4 orizzontale da attaccare sulla scatola.
    Catalogo diviso per categorie come nei Preventivi. Stato salvato sul dispositivo (localStorage «cdc_box»).
    Apertura: window.CDC_BOX.open(ctx) dal pulsante in Preventivi; ctx (facoltativo) = { load(sup), hex(nome colore), groups(), groupOf(classe), cover(articolo) } da app.js,
    così il catalogo già caricato nei Preventivi non si scarica di nuovo. */
@@ -393,7 +393,7 @@
   .bx-szc .bx-step button{width:28px;height:28px;border-radius:8px}
   .bx-szc .bx-step button svg{width:13px;height:13px}
   .bx-szc .bx-step input{width:44px;height:28px;font-size:15px}
-  /* scheda articolo (v312): una casella per taglia, un solo riquadro, contatore a griglia fissa (non può uscire dai bordi) */
+  /* scheda articolo (v313): una casella per taglia, un solo riquadro, contatore a griglia fissa (non può uscire dai bordi) */
   .bx .bx-mx{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:10px}
   .bx .bx-mc{display:block;padding:12px 10px 10px;border:1px solid var(--line,#e7e7e3);border-radius:14px;background:var(--surface,#fff);transition:border-color .15s,background .15s,box-shadow .15s}
   .bx .bx-mc>span{display:block;text-align:center;font-size:13px;font-weight:700;letter-spacing:.4px;color:var(--ink-2,#52525b);margin:0 0 8px}
@@ -598,6 +598,7 @@
   async function goCode(raw) {
     const code = String(raw || '').replace(/\D/g, '');
     if (code.length < 8) return { ok: false, msg: 'Codice non valido' };
+    if (code === CMD_SAVE) return cmdSave();
     let m; try { m = await loadBc(); } catch (e) { flashMsg('Codici a barre non disponibili: controlla la connessione', true); return { ok: false, msg: 'Codici non disponibili' }; }
     const hit = m.get(code) || (code.length === 12 ? m.get('0' + code) : null);
     if (!hit) { flashMsg(`Codice ${code} non trovato`, true); try { navigator.vibrate && navigator.vibrate([40, 60, 40]); } catch (e) { /* niente */ } return { ok: false, msg: 'Codice non trovato nei cataloghi' }; }
@@ -622,6 +623,19 @@
     try { navigator.vibrate && navigator.vibrate(15); } catch (e) { /* niente */ }
     const msg = `${it.n} · ${col ? cap(col[1]) : 'colore non nel catalogo'}${szOk ? ' · ' + sz + ' (' + qty[sz] + ')' : sz ? ' · taglia ' + sz + ' non nel catalogo' : ''}`;
     flashMsg(moved ? `${moved} ${moved === 1 ? 'pezzo messo' : 'pezzi messi'} nella scatola · ${msg}` : msg, false);
+    return { ok: true, msg };
+  }
+  // v313: codice comando «Salva nella scatola e cerca il prossimo» (EAN-13 riservato, nessun prodotto lo usa)
+  const CMD_SAVE = '9999000000015';
+  function cmdSave() {
+    let n = 0;
+    if (det) { n = addPending(true); closeDet(true); }
+    if (sup === 'libera') { sup = 'payper'; grp = ''; cl = ''; render(); }
+    q = ''; const qi = root.querySelector('#bx-q');
+    if (qi) { qi.value = ''; if (grp || cl) { grp = ''; cl = ''; list(); } setTimeout(() => { try { qi.focus({ preventScroll: true }); } catch (e) { qi.focus(); } }, 30); }
+    try { navigator.vibrate && navigator.vibrate([15, 40, 15]); } catch (e) { /* niente */ }
+    const msg = n ? `${n} ${n === 1 ? 'pezzo salvato' : 'pezzi salvati'} nella scatola ${S.n} · spara il prossimo` : 'Pronto: spara il prossimo articolo';
+    flashMsg(msg, false);
     return { ok: true, msg };
   }
   // pistola lettore: scrive le cifre molto in fretta e poi Invio. Si riconosce dal ritmo e non finisce nei campi.
