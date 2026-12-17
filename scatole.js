@@ -1,4 +1,4 @@
-/* Scatole inventario (v309): prodotti JRC, Payper e Linea libera (a mano) → foglio A4 orizzontale da attaccare sulla scatola.
+/* Scatole inventario (v310): prodotti JRC, Payper e Linea libera (a mano) → foglio A4 orizzontale da attaccare sulla scatola.
    Catalogo diviso per categorie come nei Preventivi. Stato salvato sul dispositivo (localStorage «cdc_box»).
    Apertura: window.CDC_BOX.open(ctx) dal pulsante in Preventivi; ctx (facoltativo) = { load(sup), hex(nome colore), groups(), groupOf(classe), cover(articolo) } da app.js,
    così il catalogo già caricato nei Preventivi non si scarica di nuovo. */
@@ -23,6 +23,7 @@
     x: '<path d="M6 6l12 12M18 6L6 18"/>', hist: '<path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/><path d="M12 7v5l3 2"/>', pen: '<path d="M4 20h4L20 8l-4-4L4 16z"/>',
     plus: '<path d="M12 5v14M5 12h14"/>', trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>', chev: '<path d="M9 6l6 6-6 6"/>'
   };
+  const MINUS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg>', PLUS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg>', BIN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></svg>';
   const ic = (k, c) => `<svg class="${c || 'bx-i'}" viewBox="0 0 24 24" aria-hidden="true">${IC[k]}</svg>`;
   const KEY = 'cdc_box';
 
@@ -251,11 +252,6 @@
   .bx-lab{font-size:11.5px;font-weight:600;letter-spacing:.8px;text-transform:uppercase;color:var(--muted,#8a8a93)}
   .bx-nr{display:flex;align-items:center;justify-content:space-between;margin-top:6px}
   .bx-nr .n{font-size:40px;font-weight:700;letter-spacing:-1px;line-height:1;font-variant-numeric:tabular-nums}
-  .bx-step{display:flex;align-items:center;border:1px solid var(--line,#e7e7e3);border-radius:10px;overflow:hidden;background:var(--surface,#fff)}
-  .bx-step button{width:36px;height:36px;border:0;background:transparent;font-size:18px;line-height:1;flex:none}
-  .bx-step button:active{background:rgba(0,0,0,.08)}
-  .bx-step input{width:48px;height:36px;border:0;border-left:1px solid var(--line,#e7e7e3);border-right:1px solid var(--line,#e7e7e3);text-align:center;font:inherit;font-size:16px;font-weight:600;background:transparent;color:var(--ink,#18181b);outline:none;-moz-appearance:textfield;font-variant-numeric:tabular-nums;border-radius:0}
-  .bx-step input::-webkit-inner-spin-button,.bx-step input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
   .bx-kp{display:flex;gap:18px;margin-top:12px;font-size:13px;color:var(--ink-2,#52525b)}
   .bx-kp b{font-weight:600;color:var(--ink,#18181b);font-variant-numeric:tabular-nums}
   .bx-rows{flex:1;overflow:auto;padding:6px 20px;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
@@ -270,9 +266,6 @@
   .bx-sz{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 0 58px}
   .bx-szc{display:flex;align-items:center;gap:6px;border:1px solid var(--line,#e7e7e3);border-radius:9px;padding:3px 4px 3px 10px;font-size:13px}
   .bx-szc span{font-weight:600;min-width:20px}
-  .bx-szc .bx-step{border:0;background:var(--bg,#f6f6f4)}
-  .bx-szc .bx-step button{width:28px;height:30px;font-size:16px}
-  .bx-szc .bx-step input{width:38px;height:30px;border:0;font-size:15px}
   .bx-del{width:32px;height:32px;border:0;border-radius:8px;background:transparent;color:var(--muted,#8a8a93);display:flex;align-items:center;justify-content:center;flex:none}
   .bx-del:active{background:var(--danger-soft,#fde8e8);color:var(--danger,#e22726)}
   .bx-rempty{text-align:center;padding:56px 20px;color:var(--muted,#8a8a93);font-size:14px;line-height:1.55}
@@ -308,7 +301,6 @@
   .bx-mc{border:1px solid var(--line,#e7e7e3);border-radius:12px;padding:10px;display:flex;flex-direction:column;align-items:center;gap:8px}
   .bx-mc>span{font-size:15px;font-weight:600}
   .bx-mc.has{border-color:var(--accent,#3362ab);background:var(--accent-soft,#eaf0fa)}
-  .bx-mc .bx-step{width:100%}.bx-mc .bx-step input{flex:1;width:auto;min-width:0}
   .bx-df{padding:12px 16px;padding-bottom:max(12px,env(safe-area-inset-bottom));border-top:1px solid var(--line,#e7e7e3);display:flex;align-items:center;gap:10px}
   .bx-df .t{flex:1;font-size:13px;color:var(--ink-2,#52525b);min-width:84px}.bx-df .t b{font-size:16px;color:var(--ink,#18181b)}
   .bx-df .pri{height:46px;padding:0 20px}
@@ -326,8 +318,7 @@
   .bx-hx{padding:14px 0 6px;display:flex;justify-content:center}
   .bx-toast{position:fixed;left:50%;top:calc(76px + env(safe-area-inset-top));transform:translateX(-50%);background:var(--ink,#18181b);color:var(--surface,#fff);padding:11px 18px;border-radius:11px;font-size:14px;z-index:49;box-shadow:0 8px 24px rgba(0,0,0,.18);animation:bxf .15s;max-width:90vw;text-align:center;pointer-events:none}
   @media (min-width:761px) and (max-width:1180px){
-    .bx-main{grid-template-columns:minmax(0,1fr) 372px}
-    .bx-r .bx-szc .bx-step button{width:34px}.bx-r .bx-szc .bx-step input{width:36px}.bx-r .bx-szc{padding-left:10px}
+    .bx-main{grid-template-columns:minmax(0,1fr) 372px}.bx-r .bx-szc{padding-left:10px}
     .bx-grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
     .bx-sup{flex:1;min-width:0;padding:0 8px;gap:8px}
     .bx-rh{padding:14px 16px}.bx-rows{padding:4px 16px}.bx-rf{padding:12px 16px}
@@ -336,11 +327,7 @@
   }
   @media (pointer:coarse){
     .bx-b{height:44px}.bx-ib{width:44px}
-    .bx-step button{width:44px;height:44px;font-size:20px}
-    .bx-step input{height:44px;width:52px;font-size:17px}
     .bx-szc{padding:4px 4px 4px 12px}.bx-szc span{font-size:15px;min-width:26px}
-    .bx-szc .bx-step button{width:38px;height:38px;font-size:18px}
-    .bx-szc .bx-step input{width:42px;height:38px;font-size:16px}
     .bx-cl{height:38px}
     .bx-col{height:46px}
     .bx-del{width:42px;height:42px}
@@ -369,20 +356,53 @@
     .bx-cols::-webkit-scrollbar{display:none}.bx-col{flex:none}
     .bx-mx{grid-template-columns:1fr;gap:8px}
     .bx-mc{flex-direction:row;justify-content:space-between;padding:6px 6px 6px 16px}
-    .bx-mc>span{font-size:17px}.bx-mc .bx-step{width:auto}.bx-mc .bx-step input{flex:none;width:60px}
+    .bx-mc>span{font-size:17px}
     .bx-df .bx-b:not(.pri){display:none}.bx-df .pri{flex:1;height:50px;font-size:16px}
     .bx-rh{padding:14px 16px}.bx-rows{padding:4px 16px}.bx-rf{padding:12px 16px;padding-bottom:max(12px,env(safe-area-inset-bottom))}.bx-rf .pri{height:50px}
     .bx-sz{margin-left:0}
     .bx-fg{grid-template-columns:1fr}
     .bx-sl-h,.bx-sl-r{grid-template-columns:1fr 100px 42px}
   }
-  /* v309: numeri a 2-4 cifre sempre interi (prima da 10 in su si tagliava la seconda cifra) */
-  .bx .bx-step input{padding:0;min-width:0;-webkit-appearance:none;appearance:textfield;text-overflow:clip}
-  .bx #bx-num{width:68px}
-  .bx .bx-szc .bx-step input,.bx .bx-r .bx-szc .bx-step input{width:50px}
-  .bx .bx-mc .bx-step input{min-width:56px}
-  @media (pointer:coarse){.bx .bx-szc .bx-step input,.bx .bx-r .bx-szc .bx-step input{width:54px}.bx #bx-num{width:72px}}
-  @media (prefers-reduced-motion:reduce){.bx *{animation:none!important;transition:none!important}}`;
+  
+  @media (prefers-reduced-motion:reduce){.bx *{animation:none!important;transition:none!important}}
+  /* v310: pulsanti + / − uguali ovunque: icone disegnate, angoli arrotondati, risposta al tocco */
+  .bx-step{display:inline-flex;align-items:center;gap:2px;padding:3px;border:1px solid var(--line,#e7e7e3);border-radius:12px;background:var(--surface,#fff);flex:none}
+  .bx-step button{width:32px;height:32px;padding:0;border:0;border-radius:9px;background:var(--bg,#f4f4f2);color:var(--ink,#18181b);display:flex;align-items:center;justify-content:center;flex:none;transition:background .12s,color .12s,transform .08s}
+  .bx-step button svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+  .bx-step button[data-d="1"],.bx-step button[data-bx="np"]{background:var(--accent-soft,#eaf0fa);color:var(--accent,#3362ab)}
+  .bx-step button.rm{color:var(--danger,#e22726);background:var(--danger-soft,#fde8e8)}
+  .bx-step button:active{transform:scale(.9)}
+  @media (hover:hover){.bx-step button:hover{background:#e9e9e6}.bx-step button[data-d="1"]:hover,.bx-step button[data-bx="np"]:hover{background:#dbe6f7}.bx-step button.rm:hover{background:#fbd5d5}}
+  .bx-step input{width:46px;height:32px;padding:0;border:0;border-radius:0;background:transparent;color:var(--ink,#18181b);text-align:center;font:inherit;font-size:16px;font-weight:600;font-variant-numeric:tabular-nums;outline:none;-webkit-appearance:none;appearance:textfield;-moz-appearance:textfield;min-width:0}
+  .bx-step input::-webkit-inner-spin-button,.bx-step input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+  .bx-step input:focus{background:var(--accent-soft,#eaf0fa);border-radius:7px}
+  .bx-step input::placeholder{color:#b8b8b2;font-weight:500}
+  #bx-num{width:58px;font-size:17px}
+  /* nella scatola: taglia + contatore compatti */
+  .bx-szc .bx-step{border:0;padding:0;background:transparent;gap:3px}
+  .bx-szc .bx-step button{width:28px;height:28px;border-radius:8px}
+  .bx-szc .bx-step button svg{width:13px;height:13px}
+  .bx-szc .bx-step input{width:44px;height:28px;font-size:15px}
+  /* scheda articolo: un contatore per taglia */
+  .bx-mc .bx-step{width:100%;justify-content:space-between}
+  .bx-mc .bx-step input{flex:1;width:auto;min-width:48px}
+  .bx-mc.has .bx-step{border-color:var(--accent,#3362ab)}
+  .bx-mc.has .bx-step button[data-d="1"]{background:var(--accent,#3362ab);color:#fff}
+  @media (pointer:coarse){
+    .bx-step{padding:3px;border-radius:13px}
+    .bx-step button{width:40px;height:40px;border-radius:10px}
+    .bx-step button svg{width:17px;height:17px}
+    .bx-step input{width:52px;height:40px;font-size:17px}
+    #bx-num{width:62px}
+    .bx-szc .bx-step button{width:36px;height:36px}
+    .bx-szc .bx-step button svg{width:15px;height:15px}
+    .bx-szc .bx-step input{width:50px;height:36px;font-size:16px}
+  }
+  @media (max-width:760px){
+    .bx-mc .bx-step{width:auto}
+    .bx-mc .bx-step input{flex:none;width:60px}
+  }
+`;
 
   /* foglio di stampa: documento a parte in un riquadro nascosto (il browser non deve impaginare tutto il gestionale) */
   const PCSS = `@page{size:A4 landscape;margin:0}
@@ -453,14 +473,14 @@
     return `<div class="bx-rh">
         <div style="display:flex;justify-content:space-between;align-items:center;min-height:30px"><span class="bx-lab">Scatola in preparazione</span>${mob ? `<button type="button" class="bx-b gh bx-ib" data-bx="mob" aria-label="Chiudi">${ic('x')}</button>` : ''}</div>
         <div class="bx-nr"><span class="n">N. ${S.n}</span>
-          <div class="bx-step" title="Numero della scatola"><button type="button" data-bx="nm" aria-label="Numero precedente">−</button><input type="number" inputmode="numeric" min="1" value="${S.n}" id="bx-num" aria-label="Numero scatola"><button type="button" data-bx="np" aria-label="Numero successivo">+</button></div></div>
+          <div class="bx-step" title="Numero della scatola"><button type="button" data-bx="nm" aria-label="Numero precedente">${MINUS}</button><input type="number" inputmode="numeric" min="1" value="${S.n}" id="bx-num" aria-label="Numero scatola"><button type="button" data-bx="np" aria-label="Numero successivo">${PLUS}</button></div></div>
         <div class="bx-kp"><span><b id="bx-tp">${n}</b> pezzi</span><span><b>${G.length}</b> ${G.length === 1 ? 'articolo' : 'articoli'}</span><span><b>${S.items.length}</b> righe</span></div>
         ${S.edit ? `<div class="bx-ed"><span>Stai modificando la <b>scatola ${S.edit.n}</b> già stampata.</span><button type="button" class="bx-b" data-bx="edcancel">Annulla</button></div>` : ''}
       </div>
       <div class="bx-rows">${has ? G.map(g => `<div class="bx-g" data-g="${esc(g.k)}">
           <div class="bx-gh">${pic(g.img, '')}<div class="t"><b>${esc(g.n)}</b><small>${esc(g.c || 'Senza colore')} · ${esc(supN(g.f))}${g.id ? ' · ' + esc(g.id) : ''}</small></div><span class="q"><span data-gq>${tot(g.rows)}</span> pz</span>
             <button type="button" class="bx-del" data-bxgdel="${esc(g.k)}" aria-label="Togli l'articolo" title="Togli l'articolo">${ic('trash')}</button></div>
-          <div class="bx-sz">${g.rows.map(r => `<div class="bx-szc"><span>${esc(r.s || 'TU')}</span><div class="bx-step"><button type="button" data-bxrq="${esc(rowKey(r))}" data-d="-1" aria-label="Meno">−</button><input type="number" inputmode="numeric" min="0" value="${r.q}" data-bxri="${esc(rowKey(r))}" aria-label="Pezzi taglia ${esc(r.s)}"><button type="button" data-bxrq="${esc(rowKey(r))}" data-d="1" aria-label="Più">+</button></div></div>`).join('')}</div>
+          <div class="bx-sz">${g.rows.map(r => `<div class="bx-szc"><span>${esc(r.s || 'TU')}</span><div class="bx-step"><button type="button" data-bxrq="${esc(rowKey(r))}" data-d="-1"${r.q <= 1 ? ' class="rm" aria-label="Togli la taglia"' : ' aria-label="Meno"'}>${r.q <= 1 ? BIN : MINUS}</button><input type="number" inputmode="numeric" min="0" value="${r.q}" data-bxri="${esc(rowKey(r))}" aria-label="Pezzi taglia ${esc(r.s)}"><button type="button" data-bxrq="${esc(rowKey(r))}" data-d="1" aria-label="Più">${PLUS}</button></div></div>`).join('')}</div>
         </div>`).join('') : `<div class="bx-rempty">${ic('box')}<br>La scatola ${S.n} è vuota.<br>Scegli un articolo e scrivi i pezzi per taglia.</div>`}</div>
       <div class="bx-rf">
         <button type="button" class="bx-b" data-bx="clear"${has ? '' : ' disabled'}>${ic('trash')}Svuota</button>
@@ -531,7 +551,7 @@
   const curCol = () => det && (det.c.find(x => x[0] === dCol) || det.c[0]);
   const inCol = cc => S.items.reduce((a, r) => a + (r.f === sup && r.id === det.id && r.cc === cc ? r.q : 0), 0);
   const colsHtml = () => det.c.map(x => { const n = inCol(x[0]); return `<button type="button" class="bx-col${x[0] === dCol ? ' on' : ''}" data-bxcol="${esc(x[0])}"><i style="background:${hexOf(x[1])}"></i>${esc(cap(x[1]))}${n ? `<em>${n}</em>` : ''}</button>`; }).join('');
-  const sizesHtml = () => sizesOf(det, curCol()).map(s => { const v = qty[s] || 0; return `<div class="bx-mc${v ? ' has' : ''}"><span>${esc(s)}</span><div class="bx-step"><button type="button" data-bxsq="${esc(s)}" data-d="-1" aria-label="Meno">−</button><input type="number" inputmode="numeric" min="0" value="${v || ''}" placeholder="0" data-bxsi="${esc(s)}" aria-label="Pezzi taglia ${esc(s)}"><button type="button" data-bxsq="${esc(s)}" data-d="1" aria-label="Più">+</button></div></div>`; }).join('');
+  const sizesHtml = () => sizesOf(det, curCol()).map(s => { const v = qty[s] || 0; return `<div class="bx-mc${v ? ' has' : ''}"><span>${esc(s)}</span><div class="bx-step"><button type="button" data-bxsq="${esc(s)}" data-d="-1" aria-label="Meno">${MINUS}</button><input type="number" inputmode="numeric" min="0" value="${v || ''}" placeholder="0" data-bxsi="${esc(s)}" aria-label="Pezzi taglia ${esc(s)}"><button type="button" data-bxsq="${esc(s)}" data-d="1" aria-label="Più">${PLUS}</button></div></div>`; }).join('');
   function drawDet() {
     const ov = root.querySelector('#bx-ov'), it = det, cat = cats[sup]; if (!ov || !it) return;
     const c = curCol(), spec = [it.comp, it.gsm, it.cl && cap(it.cl)].filter(Boolean);
@@ -853,6 +873,7 @@
     r.q = q2; save();
     if (!root) return;
     const inp = root.querySelector(`[data-bxri="${CSS.escape(key)}"]`); if (inp && document.activeElement !== inp) inp.value = q2;
+    const mb = root.querySelector(`[data-bxrq="${CSS.escape(key)}"][data-d="-1"]`); if (mb) { const one = q2 <= 1; mb.classList.toggle('rm', one); mb.setAttribute('aria-label', one ? 'Togli la taglia' : 'Meno'); mb.innerHTML = one ? BIN : MINUS; }
     const g = root.querySelector(`.bx-g[data-g="${CSS.escape(gKey(r))}"] [data-gq]`); if (g) g.textContent = S.items.reduce((a, x) => a + (gKey(x) === gKey(r) ? x.q : 0), 0);
     const tp = root.querySelector('#bx-tp'); if (tp) tp.textContent = tot(S.items);
     const mt = root.querySelector('#bx-mbt'); if (mt) mt.textContent = `${tot(S.items)} pezzi · ${groups(S.items).length} articoli`;
