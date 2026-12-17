@@ -1,4 +1,4 @@
-/* Scatole inventario (v315): prodotti JRC, Payper e Linea libera (a mano) → foglio A4 orizzontale da attaccare sulla scatola.
+/* Scatole inventario (v316): prodotti JRC, Payper e Linea libera (a mano) → foglio A4 orizzontale da attaccare sulla scatola.
    Catalogo diviso per categorie come nei Preventivi. Stato salvato sul dispositivo (localStorage «cdc_box»).
    Apertura: window.CDC_BOX.open(ctx) dal pulsante in Preventivi; ctx (facoltativo) = { load(sup), hex(nome colore), groups(), groupOf(classe), cover(articolo) } da app.js,
    così il catalogo già caricato nei Preventivi non si scarica di nuovo. */
@@ -416,7 +416,7 @@
   .bx-szc .bx-step button{width:28px;height:28px;border-radius:8px}
   .bx-szc .bx-step button svg{width:13px;height:13px}
   .bx-szc .bx-step input{width:44px;height:28px;font-size:15px}
-  /* scheda articolo (v315): una casella per taglia, un solo riquadro, contatore a griglia fissa (non può uscire dai bordi) */
+  /* scheda articolo (v316): una casella per taglia, un solo riquadro, contatore a griglia fissa (non può uscire dai bordi) */
   .bx .bx-mx{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:10px}
   .bx .bx-mc{display:block;padding:12px 10px 10px;border:1px solid var(--line,#e7e7e3);border-radius:14px;background:var(--surface,#fff);transition:border-color .15s,background .15s,box-shadow .15s}
   .bx .bx-mc>span{display:block;text-align:center;font-size:13px;font-weight:700;letter-spacing:.4px;color:var(--ink-2,#52525b);margin:0 0 8px}
@@ -786,9 +786,11 @@
   function redrawSl(focusLast) { const el = root.querySelector('#bx-sl'); if (!el) return; el.innerHTML = slHtml(); if (focusLast) { const ins = el.querySelectorAll('[data-fs]'); ins[ins.length - 1].focus(); } }
 
   /* ---------- stampa (riquadro nascosto con il solo foglio: si apre subito) ---------- */
+  // nome del file quando si salva il foglio (richiesta di Dario): «Centro di Costo» + numero, senza spazio
+  const fileName = n => `Centro di Costo${n}`;
   function sheetHtml(box) {
     const G = groups(box.items), n = tot(box.items), sups = [...new Set(G.map(g => supN(g.f)))].join(' · ');
-    return `<!doctype html><html lang="it"><head><meta charset="utf-8"><title>Scatola ${box.n}</title><style>${PCSS}</style></head><body><div class="bd" id="bd"><div id="pg">
+    return `<!doctype html><html lang="it"><head><meta charset="utf-8"><title>${fileName(box.n)}</title><style>${PCSS}</style></head><body><div class="bd" id="bd"><div id="pg">
       <div class="h"><div class="l"><div><div class="k">Inventario · contenuto scatola</div><div class="sp">${esc(sups)}</div></div>
         <div class="m"><div>Pezzi<b>${n}</b></div><div>Articoli<b>${G.length}</b></div><div>Data<b>${fmtD(box.t || Date.now())}</b></div></div></div>
         <div class="r"><small>SCATOLA N.</small><b>${box.n}</b></div></div>
@@ -851,7 +853,7 @@
     const G = groups(box.items), n = tot(box.items), sups = [...new Set(G.map(g => supN(g.f)))].join(' · ');
     const M = 12, W = 273, TOP = 10, BOT = 210 - 11, PTMM = 0.3528;
     const doc = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'landscape', compress: true });
-    doc.setProperties({ title: `Scatola ${box.n}` });
+    doc.setProperties({ title: fileName(box.n) });
     const font = (st, fs) => { doc.setFont('helvetica', st); doc.setFontSize(fs); };
     const tw = (t, st, fs) => { font(st, fs); return doc.getTextWidth(pt(t)); };
     function header(y, H, dry) {
@@ -967,7 +969,7 @@
     return doc;
   }
   function pdfOut(box, after, win) {
-    const doc = pdfSheet(box), name = `Scatola ${box.n}.pdf`, blob = doc.output('blob');
+    const doc = pdfSheet(box), name = `${fileName(box.n)}.pdf`, blob = doc.output('blob');
     const url = URL.createObjectURL(blob);
     setTimeout(() => URL.revokeObjectURL(url), 10 * 60 * 1000);
     const openTab = () => {
@@ -979,7 +981,7 @@
       let file = null; try { file = new File([blob], name, { type: 'application/pdf' }); } catch (e) { file = null; }
       if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
         if (win) win.close();
-        navigator.share({ files: [file], title: `Scatola ${box.n}` }).catch(err => { if (!err || err.name !== 'AbortError') openTab(); });
+        navigator.share({ files: [file], title: fileName(box.n) }).catch(err => { if (!err || err.name !== 'AbortError') openTab(); });
         toast('Tocca «Stampa» nel menu che si apre');
         if (after) after(); return;
       }
@@ -1008,7 +1010,8 @@
     d.open(); d.write(sheetHtml(box)); d.close();
     try { fitOne(d, box); } catch (e) { /* foglio normale */ }
     let done = false;
-    const fin = () => { if (done) return; done = true; if (after) after(); };
+    const t0 = document.title; document.title = fileName(box.n);
+    const fin = () => { if (done) return; done = true; document.title = t0; if (after) after(); };
     try { w.addEventListener('afterprint', fin); } catch (e) { /* niente */ }
     setTimeout(() => { try { w.focus(); w.print(); } catch (e) { /* stampa non disponibile */ } setTimeout(fin, 800); }, 30);
   }
