@@ -8521,7 +8521,7 @@
   /* v317: codici a barre dei fornitori (bc-payper.json, bc-jrc.json: gli stessi delle Scatole inventario, senza prezzi)
      EAN → [fornitore, id articolo del catalogo, codice colore, taglia]. Valgono in tutto il gestionale:
      artByCode (magazzino, DDT, carico/scarico, documenti interni), ricerca e scansione dei Preventivi. */
-  const SUP_BC = { payper: 'bc-payper.json?v=314', jrc: 'bc-jrc.json?v=314' };
+  const SUP_BC = { payper: 'bc-payper.json?v=314', jrc: 'bc-jrc.json?v=314', fischer: 'bc-fischer.json?v=319' };
   let supBcM = null, supBcP = null;
   function supBcLoad() {
     if (supBcM) return Promise.resolve(supBcM);
@@ -8545,9 +8545,9 @@
   function supBcArt(h, code) {
     const cat = pvCats[h[0]], it = cat && cat.items.find(x => x.id === h[1]), c = it && it.c.find(x => String(x[0]) === String(h[2]));
     if (!it) return { barcode: code };
-    return { barcode: code, codForn: h[2], fornitore: (PV_SUP[h[0]] || {}).n || '', descrizione: [it.n, c ? String(c[1]).toUpperCase() : '', h[3] ? 'tg ' + h[3] : ''].filter(Boolean).join(' · ') };
+    return { barcode: code, codForn: h[2], fornitore: (PV_SUP[h[0]] || {}).n || '', descrizione: [it.n, c ? String(c[1]).toUpperCase() : '', h[3] && h[3] !== 'Pz' ? 'tg ' + h[3] : ''].filter(Boolean).join(' · ') };
   }
-  const supBcLabel = h => { const cat = pvCats[h[0]], it = cat && cat.items.find(x => x.id === h[1]), c = it && it.c.find(x => String(x[0]) === String(h[2])); return [(PV_SUP[h[0]] || {}).n, it ? it.n : h[1], c ? c[1] : '', h[3]].filter(Boolean).join(' · '); };
+  const supBcLabel = h => { const cat = pvCats[h[0]], it = cat && cat.items.find(x => x.id === h[1]), c = it && it.c.find(x => String(x[0]) === String(h[2])); return [(PV_SUP[h[0]] || {}).n, it ? it.n : h[1], c ? c[1] : '', h[3] === 'Pz' ? '' : h[3]].filter(Boolean).join(' · '); };
   // apre nei Preventivi il prodotto del codice, sul colore e sulla taglia giusti (+1 nella griglia)
   async function pvOpenEan(code) {
     await supBcLoad().catch(() => null);
@@ -8560,8 +8560,8 @@
     pvSup = h[0]; pvItem = it.id; pvAll = false; pvFromAll = true; pvTab = 'cat'; pvEdit = '';
     if (view !== 'preventivi') location.hash = '#preventivi'; else renderPv();
     window.scrollTo(0, 0);
-    setTimeout(() => { const inp = k && document.querySelector(`[data-pvq="${CSS.escape(k)}"]`); if (inp) { inp.scrollIntoView({ block: 'center', behavior: 'smooth' }); const td = inp.closest('td'); if (td) { td.classList.remove('pv-hit'); void td.offsetWidth; td.classList.add('pv-hit'); } } }, 120);
-    toast(`${it.n}${c ? ' · ' + c[1] : ''}${k ? ' · ' + it.sz[si] + ' (' + pvGridQ[it.id][k] + ')' : h[3] ? ' · taglia ' + h[3] + ' non nel catalogo' : ''}`);
+    setTimeout(() => { const inp = k && document.querySelector(`[data-pvq="${CSS.escape(k)}"]`); if (inp) { inp.scrollIntoView({ block: 'center', behavior: 'smooth' }); const td = inp.closest('td') || inp.closest('.pv-tq'); if (td) { td.classList.remove('pv-hit'); void td.offsetWidth; td.classList.add('pv-hit'); } } }, 120);
+    toast(`${it.n}${c ? ' · ' + c[1] : ''}${k ? (it.sz[si] === 'Pz' ? '' : ' · ' + it.sz[si]) + ' (' + pvGridQ[it.id][k] + ' pz)' : h[3] ? ' · taglia ' + h[3] + ' non nel catalogo' : ''}`);
     return true;
   }
   // pistola lettore (USB/Bluetooth) nel gestionale: cifre velocissime + Invio. Nei Preventivi apre il prodotto,

@@ -4626,3 +4626,6 @@ mark { background: color-mix(in srgb, #f5b301 40%, transparent); color: inherit;
 .pv-sb .pv-cam svg { width: 22px; height: 22px; stroke: currentColor; }
 .pv-sb.sm .pv-cam { width: 34px; height: 34px; margin-right: -6px; }
 .pv-sb.sm .pv-cam svg { width: 19px; height: 19px; }
+/* v319: riga versione (attrezzi, es. Fischer) aperta da un codice a barre */
+.pv-tq.pv-hit { animation: pvhit .8s ease-out 2; border-radius: 10px; }
+.pv-tq.pv-hit .pv-qi { border-color: var(--accent); font-weight: 700; color: var(--accent); }
