@@ -1,4 +1,4 @@
-/* Scatole inventario (v311): prodotti JRC, Payper e Linea libera (a mano) → foglio A4 orizzontale da attaccare sulla scatola.
+/* Scatole inventario (v312): prodotti JRC, Payper e Linea libera (a mano) → foglio A4 orizzontale da attaccare sulla scatola.
    Catalogo diviso per categorie come nei Preventivi. Stato salvato sul dispositivo (localStorage «cdc_box»).
    Apertura: window.CDC_BOX.open(ctx) dal pulsante in Preventivi; ctx (facoltativo) = { load(sup), hex(nome colore), groups(), groupOf(classe), cover(articolo) } da app.js,
    così il catalogo già caricato nei Preventivi non si scarica di nuovo. */
@@ -21,7 +21,7 @@
     back: '<path d="M15 18l-6-6 6-6"/>', box: '<path d="M3.5 7.5L12 3.5l8.5 4v9L12 20.5l-8.5-4z"/><path d="M3.5 7.5L12 11.5l8.5-4M12 11.5v9"/>',
     search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>', print: '<path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M6 14h12v7H6z"/>',
     x: '<path d="M6 6l12 12M18 6L6 18"/>', hist: '<path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/><path d="M12 7v5l3 2"/>', pen: '<path d="M4 20h4L20 8l-4-4L4 16z"/>',
-    plus: '<path d="M12 5v14M5 12h14"/>', trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>', chev: '<path d="M9 6l6 6-6 6"/>'
+    bar: '<path d="M4 6v12M7 6v12M10 6v12M14 6v12M17 6v12M20 6v12" stroke-width="1.6"/>', plus: '<path d="M12 5v14M5 12h14"/>', trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>', chev: '<path d="M9 6l6 6-6 6"/>'
   };
   const MINUS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg>', PLUS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg>', BIN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></svg>';
   const ic = (k, c) => `<svg class="${c || 'bx-i'}" viewBox="0 0 24 24" aria-hidden="true">${IC[k]}</svg>`;
@@ -364,6 +364,16 @@
     .bx-sl-h,.bx-sl-r{grid-template-columns:1fr 100px 42px}
   }
   
+  /* v312: codici a barre */
+  .bx-srch input{padding-right:52px}
+  .bx-scan{position:absolute;right:5px;top:50%;transform:translateY(-50%);width:38px;height:34px;border:0;border-radius:9px;background:var(--bg,#f4f4f2);color:var(--ink,#18181b);display:flex;align-items:center;justify-content:center}
+  .bx-scan .bx-i{position:static;margin:0;width:20px;height:20px;color:inherit}
+  @media (hover:hover){.bx-scan:hover{background:#e9e9e6}}
+  @media (pointer:coarse){.bx-scan{width:42px;height:40px}}
+  @keyframes bxhit{0%{box-shadow:0 0 0 0 rgba(51,98,171,.55)}100%{box-shadow:0 0 0 12px rgba(51,98,171,0)}}
+  .bx .bx-mc.hit{animation:bxhit .7s ease-out 2}
+  .bx-scanok{position:fixed;left:50%;top:calc(76px + env(safe-area-inset-top));transform:translateX(-50%);z-index:50;background:#16a34a;color:#fff;padding:11px 18px;border-radius:11px;font-size:14px;font-weight:600;box-shadow:0 8px 24px rgba(0,0,0,.18);animation:bxf .15s;pointer-events:none;max-width:92vw;text-align:center}
+  .bx-scanok.no{background:var(--danger,#e22726)}
   @media (prefers-reduced-motion:reduce){.bx *{animation:none!important;transition:none!important}}
   /* v310: pulsanti + / − uguali ovunque: icone disegnate, angoli arrotondati, risposta al tocco */
   .bx-step{display:inline-flex;align-items:center;gap:2px;padding:3px;border:1px solid var(--line,#e7e7e3);border-radius:12px;background:var(--surface,#fff);flex:none}
@@ -383,7 +393,7 @@
   .bx-szc .bx-step button{width:28px;height:28px;border-radius:8px}
   .bx-szc .bx-step button svg{width:13px;height:13px}
   .bx-szc .bx-step input{width:44px;height:28px;font-size:15px}
-  /* scheda articolo (v311): una casella per taglia, un solo riquadro, contatore a griglia fissa (non può uscire dai bordi) */
+  /* scheda articolo (v312): una casella per taglia, un solo riquadro, contatore a griglia fissa (non può uscire dai bordi) */
   .bx .bx-mx{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:10px}
   .bx .bx-mc{display:block;padding:12px 10px 10px;border:1px solid var(--line,#e7e7e3);border-radius:14px;background:var(--surface,#fff);transition:border-color .15s,background .15s,box-shadow .15s}
   .bx .bx-mc>span{display:block;text-align:center;font-size:13px;font-weight:700;letter-spacing:.4px;color:var(--ink-2,#52525b);margin:0 0 8px}
@@ -473,7 +483,7 @@
         <section class="bx-l">
           <div class="bx-tools">
             <div class="bx-sups" role="tablist">${SUP.map(s => `<button type="button" role="tab" aria-selected="${s.k === sup}" class="bx-sup${s.k === sup ? ' on' : ''}" data-bxsup="${s.k}">${s.logo ? `<img src="${s.logo}" alt="">` : ic('pen')}${esc(s.n)}</button>`).join('')}</div>
-            ${sup === 'libera' ? '' : `<div class="bx-srch">${ic('search')}<input id="bx-q" type="search" enterkeyhint="search" placeholder="Cerca in ${esc(supN(sup))}: nome, codice o colore" value="${esc(q)}" autocomplete="off"></div><div id="bx-nav"></div>`}
+            ${sup === 'libera' ? '' : `<div class="bx-srch">${ic('search')}<input id="bx-q" type="search" enterkeyhint="search" placeholder="Cerca o spara il codice a barre" value="${esc(q)}" autocomplete="off"><button type="button" class="bx-scan" data-bx="scan" aria-label="Leggi il codice a barre con la fotocamera" title="Leggi il codice a barre">${ic('bar')}</button></div><div id="bx-nav"></div>`}
           </div>
           <div class="bx-scroll" id="bx-scroll">${sup === 'libera' ? freeHtml() : '<div class="bx-empty">Carico il catalogo…</div>'}</div>
         </section>
@@ -555,6 +565,89 @@
     root.querySelectorAll('.bx-card[data-bxopen]').forEach(b => { const n = inBox(b.dataset.bxopen); let bd = b.querySelector('.bx-badge'); if (n) { if (!bd) { bd = document.createElement('span'); bd.className = 'bx-badge'; b.prepend(bd); } bd.textContent = n + ' pz'; } else if (bd) bd.remove(); });
   }
 
+  // mette nella scatola i pezzi scritti nella scheda aperta; restituisce quanti
+  function addPending(quiet) {
+    const it = det; if (!it) return 0;
+    const c = curCol(), cat = cats[sup];
+    const ents = Object.entries(qty).filter(([, v]) => v > 0); if (!ents.length) return 0;
+    ents.forEach(([s0, v]) => addRow({ f: sup, id: it.id, n: it.n, c: cap(c[1]), cc: c[0], img: imgOf(cat, c), s: s0, q: v }));
+    const n = ents.reduce((a, [, v]) => a + v, 0);
+    try { navigator.vibrate && navigator.vibrate(12); } catch (x) { /* niente */ }
+    saveNow(); qty = {};
+    const mx = root.querySelector('#bx-mx'); if (mx) mx.innerHTML = sizesHtml();
+    const cs = root.querySelector('#bx-cols'); if (cs) cs.innerHTML = colsHtml();
+    updDetSum(); reSide();
+    if (!quiet) toast(`${n} ${n === 1 ? 'pezzo aggiunto' : 'pezzi aggiunti'} alla scatola ${S.n}`);
+    return n;
+  }
+  /* ---------- v312: codici a barre (pistola USB/Bluetooth, fotocamera, o scritti nella ricerca) ----------
+     bc-<fornitore>.json: { pre, d: { articolo: { colore: "TAGLIA:suffisso,…" } } } → codice = pre + suffisso. Niente prezzi. */
+  const BC_FILES = { payper: 'bc-payper.json' };
+  let BCM = null, bcLoading = null;
+  function loadBc() {
+    if (BCM) return Promise.resolve(BCM);
+    if (!bcLoading) bcLoading = Promise.all(Object.entries(BC_FILES).map(([k, f]) => fetch(f).then(r => r.ok ? r.json() : null).then(j => [k, j]).catch(() => [k, null]))).then(L => {
+      const m = new Map();
+      L.forEach(([k, j]) => { if (!j || !j.d) return; Object.entries(j.d).forEach(([id, cs]) => Object.entries(cs).forEach(([cc, str]) => String(str).split(',').forEach(x => { const i = x.lastIndexOf(':'); if (i < 0) return; const sz = x.slice(0, i), c = x.slice(i + 1); m.set(c[0] === '=' ? c.slice(1) : (j.pre || '') + c, [k, id, cc, sz]); }))); });
+      BCM = m; return m;
+    }).catch(e => { bcLoading = null; throw e; });
+    return bcLoading;
+  }
+  function flashMsg(t, bad) { if (!root) return; root.querySelectorAll('.bx-scanok').forEach(x => x.remove()); const el = document.createElement('div'); el.className = 'bx-scanok' + (bad ? ' no' : ''); el.textContent = t; root.appendChild(el); setTimeout(() => el.remove(), 1800); }
+  // apre il prodotto del codice: colore e taglia giusti, e la taglia sale di 1 a ogni lettura
+  async function goCode(raw) {
+    const code = String(raw || '').replace(/\D/g, '');
+    if (code.length < 8) return { ok: false, msg: 'Codice non valido' };
+    let m; try { m = await loadBc(); } catch (e) { flashMsg('Codici a barre non disponibili: controlla la connessione', true); return { ok: false, msg: 'Codici non disponibili' }; }
+    const hit = m.get(code) || (code.length === 12 ? m.get('0' + code) : null);
+    if (!hit) { flashMsg(`Codice ${code} non trovato`, true); try { navigator.vibrate && navigator.vibrate([40, 60, 40]); } catch (e) { /* niente */ } return { ok: false, msg: 'Codice non trovato nei cataloghi' }; }
+    const [k, id, cc, sz] = hit;
+    if (sup !== k) { det = null; qty = {}; sup = k; grp = ''; q = ''; cl = ''; lim = 30; render(); }
+    if (det && !root.querySelector('#bx-ov')) det = null;
+    let cat; try { cat = await loadCat(k); } catch (e) { flashMsg('Catalogo non disponibile', true); return { ok: false, msg: 'Catalogo non disponibile' }; }
+    const it = cat._bxi.find(x => x.id === id);
+    if (!it) { flashMsg(`Codice ${code}: articolo non presente nel catalogo`, true); return { ok: false, msg: 'Articolo non nel catalogo' }; }
+    const col = it.c.find(x => x[0] === cc);
+    let moved = 0;
+    if (det && (det.id !== id || (col && dCol !== cc))) moved = addPending(true);
+    if (!det || det.id !== id) { closeDet(true); openDet(id); }
+    if (col && dCol !== cc) setCol(cc);
+    const sizes = sizesOf(it, curCol()), szOk = col && sizes.includes(sz);
+    if (szOk) {
+      qty[sz] = (qty[sz] || 0) + 1;
+      const cell = [...root.querySelectorAll('#bx-mx .bx-mc')].find(c => c.querySelector('[data-bxsi]') && c.querySelector('[data-bxsi]').dataset.bxsi === sz);
+      if (cell) { cell.querySelector('input').value = qty[sz]; cell.classList.add('has'); cell.classList.remove('hit'); void cell.offsetWidth; cell.classList.add('hit'); try { cell.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (e) { /* niente */ } }
+      updDetSum();
+    }
+    try { navigator.vibrate && navigator.vibrate(15); } catch (e) { /* niente */ }
+    const msg = `${it.n} · ${col ? cap(col[1]) : 'colore non nel catalogo'}${szOk ? ' · ' + sz + ' (' + qty[sz] + ')' : sz ? ' · taglia ' + sz + ' non nel catalogo' : ''}`;
+    flashMsg(moved ? `${moved} ${moved === 1 ? 'pezzo messo' : 'pezzi messi'} nella scatola · ${msg}` : msg, false);
+    return { ok: true, msg };
+  }
+  // pistola lettore: scrive le cifre molto in fretta e poi Invio. Si riconosce dal ritmo e non finisce nei campi.
+  const kb = { s: '', t0: 0, last: 0, el: null, val: null };
+  function onScanKey(e) {
+    if (!root || root.querySelector('.bx-ask') || e.ctrlKey || e.metaKey || e.altKey) return;
+    const now = performance.now();
+    if (e.key && e.key.length === 1 && e.key >= '0' && e.key <= '9') {
+      if (now - kb.last > 80) { kb.s = ''; kb.t0 = now; kb.el = document.activeElement; kb.val = kb.el && 'value' in kb.el ? kb.el.value : null; }
+      kb.s += e.key; kb.last = now; return;
+    }
+    if (e.key === 'Enter' && kb.s.length >= 8 && now - kb.last < 120 && (kb.last - kb.t0) / Math.max(1, kb.s.length - 1) < 45) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      const code = kb.s; kb.s = '';
+      const el = kb.el; if (el && kb.val != null && el.value !== kb.val && root.contains(el)) { el.value = kb.val; if (el.id !== 'bx-q') el.dispatchEvent(new Event('input', { bubbles: true })); }
+      goCode(code);
+      return;
+    }
+    if (e.key !== 'Shift') kb.s = '';
+  }
+  function scanCamera() {
+    const go = () => window.CDC_SCAN.open({ title: 'Leggi il codice a barre', hint: 'Inquadra il codice sull\'etichetta del capo', multi: true, onCode: c => goCode(c) });
+    if (window.CDC_SCAN) return go();
+    const sc = document.createElement('script'); sc.src = 'scan.js?v=1'; sc.dataset.lib = 'scan.js?v=1'; sc.onload = () => { if (window.CDC_SCAN) go(); else toast('Lettore non disponibile'); }; sc.onerror = () => toast('Lettore non disponibile: controlla la connessione'); document.head.appendChild(sc);
+  }
+
   /* ---------- scheda articolo (pannello laterale) ---------- */
   function openDet(id) {
     const cat = cats[sup], it = cat && cat._bxi.find(x => x.id === id); if (!it) return;
@@ -562,7 +655,14 @@
     const ov = document.createElement('div'); ov.className = 'bx-ov'; ov.id = 'bx-ov'; root.appendChild(ov);
     drawDet();
   }
-  function closeDet() { det = null; qty = {}; const o = root && root.querySelector('#bx-ov'); if (o) o.remove(); }
+  function closeDet(force) {
+    const n = det ? Object.values(qty).reduce((a, v) => a + (v || 0), 0) : 0;
+    if (!force && n > 0 && root) {
+      ask(`Aggiungere ${n} ${n === 1 ? 'pezzo' : 'pezzi'} alla scatola ${S.n}?`, 'Li hai scritti ma non li hai ancora aggiunti.', 'Aggiungi').then(ok => { if (ok) addPending(); closeDet(true); });
+      return;
+    }
+    det = null; qty = {}; const o = root && root.querySelector('#bx-ov'); if (o) o.remove();
+  }
   function sizesOf(it, c) { const sz = it.sz && it.sz.length ? it.sz : ['TU']; const idx = c[3] && c[3].length ? c[3] : sz.map((_, i) => i); return idx.map(i => sz[i]).filter(Boolean); }
   const selN = () => Object.values(qty).reduce((a, v) => a + v, 0);
   const curCol = () => det && (det.c.find(x => x[0] === dCol) || det.c[0]);
@@ -917,6 +1017,7 @@
     if (d.fdel) { fr.splice(+d.fdel, 1); if (!fr.length) fr = [{ s: '', q: '' }]; redrawSl(); return; }
     switch (d.bx) {
       case 'close': close(); break;
+      case 'scan': scanCamera(); break;
       case 'groups': grp = ''; q = ''; cl = ''; { const qi = root.querySelector('#bx-q'); if (qi) qi.value = ''; } list(); break;
       case 'more': lim += 30; list(true); break;
       case 'hist': view = view === 'hist' ? 'box' : 'hist'; if (view === 'hist' && window.matchMedia('(max-width:760px)').matches) { mob = true; root.classList.add('mob'); } reSide(); break;
@@ -929,18 +1030,7 @@
       case 'hdelall': ask('Eliminare tutte le scatole stampate?', `Elimino ${S.hist.length} scatole dall'elenco. Non si può annullare.`, 'Elimina tutte', true).then(ok => { if (!ok) return; if (DB()) dbDel(S.hist.map(h => 'box:' + h.n)); S.hist = []; if (S.edit) { S.edit = null; } saveNow(); reSide(); toast('Scatole stampate eliminate'); }); break;
       case 'edcancel': ask(`Annullare le modifiche alla scatola ${S.n}?`, 'La scatola stampata resta com\'era.', 'Annulla modifiche', true).then(ok => { if (!ok) return; endEdit(); toast('Modifiche annullate'); }); break;
       case 'edsave': { if (!S.edit) return; const n0 = S.n; remember({ n: S.n, t: S.edit.t || Date.now(), items: JSON.parse(JSON.stringify(S.items)) }); endEdit(); toast(`Scatola ${n0} aggiornata`); break; }
-      case 'add': {
-        const it = det; if (!it) return;
-        const c = curCol(), cat = cats[sup];
-        const ents = Object.entries(qty).filter(([, v]) => v > 0); if (!ents.length) return;
-        ents.forEach(([s, v]) => addRow({ f: sup, id: it.id, n: it.n, c: cap(c[1]), cc: c[0], img: imgOf(cat, c), s, q: v }));
-        const n = ents.reduce((a, [, v]) => a + v, 0);
-        try { navigator.vibrate && navigator.vibrate(12); } catch (x) { /* niente */ }
-        saveNow(); qty = {};
-        const mx = root.querySelector('#bx-mx'); if (mx) mx.innerHTML = sizesHtml();
-        const cs = root.querySelector('#bx-cols'); if (cs) cs.innerHTML = colsHtml();
-        updDetSum(); reSide(); toast(`${n} ${n === 1 ? 'pezzo aggiunto' : 'pezzi aggiunti'} alla scatola ${S.n}`); break;
-      }
+      case 'add': addPending(); break;
       case 'print': case 'printnext': {
         if (!S.items.length) return;
         const box = { n: S.n, t: Date.now(), items: JSON.parse(JSON.stringify(S.items)) }, next = d.bx === 'printnext';
@@ -988,7 +1078,7 @@
     if (root.querySelector('.bx-ask')) return;
     if (e.key === 'Escape') { if (det) closeDet(); else if (mob) { mob = false; root.classList.remove('mob'); } else close(); return; }
     const t = e.target;
-    if (e.key === 'Enter' && t.id === 'bx-q') { t.blur(); return; }
+    if (e.key === 'Enter' && t.id === 'bx-q') { const v = t.value.trim(); if (/^\d{8,14}$/.test(v)) { e.preventDefault(); t.value = ''; q = ''; goCode(v); return; } t.blur(); return; }
     // Invio sui pezzi dell'ultima taglia della linea libera = nuova riga taglia
     if (e.key === 'Enter' && t.dataset && t.dataset.fq != null && +t.dataset.fq === fr.length - 1 && fr[fr.length - 1].q) { e.preventDefault(); fr.push({ s: '', q: '' }); redrawSl(true); }
   }
@@ -1012,16 +1102,19 @@
     root.addEventListener('error', e => { const t = e.target; if (t.tagName === 'IMG' && t.parentNode) { t.parentNode.innerHTML = PH; } }, true);
     root.addEventListener('focusin', e => { const t = e.target; if (t.tagName === 'INPUT' && t.type === 'number') setTimeout(() => { try { t.select(); } catch (x) { /* niente */ } }, 0); });
     root.addEventListener('click', onClick); root.addEventListener('input', onInput); root.addEventListener('change', onChange); root.addEventListener('submit', onSubmit);
+    document.addEventListener('keydown', onScanKey, true);
     document.addEventListener('keydown', onKey);
     window.addEventListener('pagehide', () => { saveNow(); draftFlush(); }); document.addEventListener('visibilitychange', () => { saveNow(); if (document.hidden) draftFlush(); });
     document.documentElement.style.overflow = 'hidden';
     render();
     // catalogo dell'altro fornitore in sottofondo: cambiando fornitore è già pronto
     setTimeout(() => SUP.forEach(s => { if (s.file) loadCat(s.k).catch(() => {}); }), 600);
+    setTimeout(() => loadBc().catch(() => {}), 900);
   }
   function close() {
     if (!root) return;
     saveNow(); draftFlush();
+    document.removeEventListener('keydown', onScanKey, true);
     document.removeEventListener('keydown', onKey);
     root.remove(); root = null; det = null; document.documentElement.style.overflow = '';
   }
