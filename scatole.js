@@ -1,15 +1,25 @@
-/* Scatole inventario (v316): prodotti JRC, Payper e Linea libera (a mano) → foglio A4 orizzontale da attaccare sulla scatola.
+/* Scatole inventario (v321): prodotti JRC, Payper e Linea libera (a mano) → foglio A4 orizzontale da attaccare sulla scatola.
    Catalogo diviso per categorie come nei Preventivi. Stato salvato sul dispositivo (localStorage «cdc_box»).
    Apertura: window.CDC_BOX.open(ctx) dal pulsante in Preventivi; ctx (facoltativo) = { load(sup), hex(nome colore), groups(), groupOf(classe), cover(articolo) } da app.js,
    così il catalogo già caricato nei Preventivi non si scarica di nuovo. */
 (function () {
   'use strict';
-  const SUP = [
+  // v320: tutti i fornitori dei Preventivi (ctx.sups da app.js). In barra: JRC, Payper, gli ultimi usati, Linea libera + «Tutti i fornitori»
+  const SUP0 = [
     { k: 'jrc', n: 'JRC', file: 'cat-jrc.json', logo: 'logo-jrc.svg' },
     { k: 'payper', n: 'Payper', file: 'cat-payper.json', logo: 'logo-payper.svg' },
     { k: 'libera', n: 'Linea libera', file: null }
   ];
+  let SUP = SUP0.slice();
   const supN = k => (SUP.find(s => s.k === k) || {}).n || '';
+  const PIN = ['jrc', 'payper'], RS_KEY = 'cdc_box_rs';
+  const recent = () => { try { const a = JSON.parse(localStorage.getItem(RS_KEY) || '[]'); return Array.isArray(a) ? a.filter(k => SUP.some(s => s.k === k && s.file) && !PIN.includes(k)) : []; } catch (e) { return []; } };
+  const useSup = k => { if (PIN.includes(k) || k === 'libera') return; try { localStorage.setItem(RS_KEY, JSON.stringify([k, ...recent().filter(x => x !== k)].slice(0, 4))); } catch (e) { /* niente */ } };
+  const barSups = () => { const ks = [...PIN, ...recent().slice(0, 3)]; if (sup && !ks.includes(sup) && sup !== 'libera') ks.splice(2, 0, sup); return [...ks.map(k => SUP.find(s => s.k === k)).filter(Boolean), SUP.find(s => s.k === 'libera')]; };
+  const isTool = () => !!(cats[sup] && cats[sup].tool);
+  // nome del «colore»: negli attrezzi (Fischer, Milwaukee…) è la versione del prodotto, scritta com'è
+  const colNm = (cat, c) => (cat && cat.tool ? (String(c[1] || '').trim() || 'cod. ' + c[0]) : cap(c[1]));
+  const szLab = s => (s === 'Pz' ? '—' : (s || 'TU'));
   const SZ_ORD = ['XXS', 'XS', 'S', 'M', 'L', 'XL', 'XXL', '2XL', '3XL', 'XXXL', '4XL', '5XL', '6XL', '7XL', '8XL', 'TU', 'UNICA'];
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
@@ -21,7 +31,7 @@
     back: '<path d="M15 18l-6-6 6-6"/>', box: '<path d="M3.5 7.5L12 3.5l8.5 4v9L12 20.5l-8.5-4z"/><path d="M3.5 7.5L12 11.5l8.5-4M12 11.5v9"/>',
     search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>', print: '<path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M6 14h12v7H6z"/>',
     x: '<path d="M6 6l12 12M18 6L6 18"/>', hist: '<path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/><path d="M12 7v5l3 2"/>', pen: '<path d="M4 20h4L20 8l-4-4L4 16z"/>',
-    bar: '<path d="M4 6v12M7 6v12M10 6v12M14 6v12M17 6v12M20 6v12" stroke-width="1.6"/>', plus: '<path d="M12 5v14M5 12h14"/>', trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>', chev: '<path d="M9 6l6 6-6 6"/>'
+    bar: '<path d="M4 6v12M7 6v12M10 6v12M14 6v12M17 6v12M20 6v12" stroke-width="1.6"/>', plus: '<path d="M12 5v14M5 12h14"/>', trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>', chev: '<path d="M9 6l6 6-6 6"/>', grid: '<rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>'
   };
   const MINUS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg>', PLUS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg>', BIN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></svg>';
   const ic = (k, c) => `<svg class="${c || 'bx-i'}" viewBox="0 0 24 24" aria-hidden="true">${IC[k]}</svg>`;
@@ -45,6 +55,7 @@
   ];
   let C = {};
   const groupsAll = () => (C.groups && C.groups()) || GROUPS0;
+  const groupsFor = cat => (cat && cat.groups) || groupsAll();
   const groupOf = cl => { if (C.groupOf) return C.groupOf(cl); const o = ['prof', 'intimo', 'dpi'], L = [...GROUPS0.filter(x => o.includes(x.k)), ...GROUPS0.filter(x => !o.includes(x.k))], g = L.find(x => x.re.test(cl)); return g ? g.k : 'altro'; };
   const coverOf = it => (C.cover && C.cover(it)) || it.c.find(c => /^(BIANCO|WHITE)$/.test(c[1])) || it.c[0];
   const hexOf = n => { if (C.hex) { try { return C.hex(n); } catch (e) { /* tinta neutra */ } } return '#c9ccd1'; };
@@ -113,7 +124,7 @@
   function prep(j) {
     if (j._bx) return j;
     j._bxi = j.items.filter(it => it && Array.isArray(it.c) && it.c.length && it.c[0]);
-    j._bxi.forEach(it => { it._bk = norm(`${it.n} ${it.id} ${it.cl || ''} ${it.sc || ''} ${(it.c || []).map(c => c[0] + ' ' + c[1]).join(' ')}`); it._bg = groupOf(String(it.cl || '')); });
+    j._bxi.forEach(it => { it._bk = norm(`${it.n} ${it.id} ${it.cl || ''} ${it.sc || ''} ${it.mod || ''} ${(it.c || []).map(c => c[0] + ' ' + c[1]).join(' ')}`); it._bg = j.groups ? (it.g || 'altro') : groupOf(String(it.cl || '')); });
     j._bx = true; return j;
   }
   function loadCat(k) {
@@ -158,6 +169,23 @@
       document.addEventListener('keydown', kk, true);
       root.appendChild(o); const f = o.querySelector('[data-a="1"]'); if (f) f.focus();
     });
+  }
+  // v320: scelta fra tutti i fornitori (logo + nome, ricerca)
+  function supPicker() {
+    if (!root) return; root.querySelectorAll('.bx-pk').forEach(x => x.remove());
+    const L = SUP.filter(s => s.file).slice().sort((a, b) => (PIN.indexOf(b.k) - PIN.indexOf(a.k)) || a.n.localeCompare(b.n, 'it')), rs = recent();
+    const o = document.createElement('div'); o.className = 'bx-pk';
+    const cell = s => `<button type="button" class="bx-pkc${s.k === sup ? ' on' : ''}" data-bxsup="${s.k}" data-n="${esc(norm(s.n))}">${s.logo ? `<img src="${esc(s.logo)}" alt="" loading="lazy">` : ic('box')}<span>${esc(s.n)}</span>${BC_FILES[s.k] ? `<em title="Codici a barre">${ic('bar')}</em>` : ''}</button>`;
+    o.innerHTML = `<div class="bx-pkb" role="dialog" aria-modal="true" aria-label="Tutti i fornitori">
+      <div class="bx-pkh"><b>Tutti i fornitori</b><span>${L.length}</span><button type="button" class="bx-b gh bx-ib" data-bx="pkclose" aria-label="Chiudi">${ic('x')}</button></div>
+      <div class="bx-srch">${ic('search')}<input id="bx-pkq" type="search" placeholder="Cerca un fornitore" autocomplete="off"></div>
+      <div class="bx-pkl">${rs.length ? `<div class="bx-pkt">Usati di recente</div><div class="bx-pkg">${rs.map(k => SUP.find(s => s.k === k)).filter(Boolean).map(cell).join('')}</div><div class="bx-pkt">Tutti</div>` : ''}<div class="bx-pkg" id="bx-pkall">${L.map(cell).join('')}</div><div class="bx-empty" id="bx-pk0" hidden>Nessun fornitore con questo nome.</div></div>
+    </div>`;
+    o.addEventListener('click', e => { if (e.target === o) o.remove(); });
+    const qi = o.querySelector('#bx-pkq');
+    qi.addEventListener('input', e => { e.stopPropagation(); const w = norm(qi.value); let n = 0; o.querySelectorAll('.bx-pkc').forEach(b => { const ok = !w || b.dataset.n.includes(w); b.hidden = !ok; if (ok && b.closest('#bx-pkall')) n++; }); o.querySelectorAll('.bx-pkt').forEach(t => { t.hidden = !!w; }); if (w) o.querySelectorAll('.bx-pkg:not(#bx-pkall)').forEach(g => { g.hidden = true; }); else o.querySelectorAll('.bx-pkg').forEach(g => { g.hidden = false; }); o.querySelector('#bx-pk0').hidden = n > 0; });
+    qi.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); o.remove(); } else if (e.key === 'Enter') { const f = o.querySelector('#bx-pkall .bx-pkc:not([hidden])'); if (f) { e.preventDefault(); f.click(); } } });
+    root.appendChild(o); if (!window.matchMedia('(pointer:coarse)').matches) qi.focus();
   }
   function toast(m) { if (!root) return; root.querySelectorAll('.bx-toast').forEach(t => t.remove()); const t = document.createElement('div'); t.className = 'bx-toast'; t.textContent = m; root.appendChild(t); setTimeout(() => t.remove(), 2200); }
 
@@ -452,6 +480,33 @@
     .bx .bx-mc>span{text-align:left;font-size:17px;margin:0;color:var(--ink,#18181b)}
   }
   }
+  /* v320: tutti i fornitori — barra scorrevole, «Tutti i fornitori», scelta con loghi, versioni degli attrezzi */
+  .bx .bx-sups{overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;padding-bottom:1px}
+  .bx .bx-sups::-webkit-scrollbar{display:none}
+  .bx .bx-sup{flex:none;min-width:118px}
+  .bx .bx-supall{color:var(--accent,#3362ab);border-style:dashed}
+  .bx .bx-supall em{font-style:normal;font-size:12px;font-weight:700;background:var(--accent-soft,#e8eef8);color:var(--accent,#3362ab);border-radius:20px;padding:2px 7px}
+  .bx-pk{position:fixed;inset:0;z-index:48;background:rgba(15,15,20,.42);display:flex;align-items:center;justify-content:center;padding:24px;animation:bxf .15s}
+  .bx-pkb{width:min(760px,100%);max-height:min(86vh,820px);background:var(--surface,#fff);border-radius:18px;display:flex;flex-direction:column;box-shadow:0 24px 60px rgba(0,0,0,.25);overflow:hidden}
+  .bx-pkh{display:flex;align-items:center;gap:10px;padding:16px 16px 6px 22px}.bx-pkh b{font-size:19px}.bx-pkh span{color:var(--muted,#8a8a93);font-size:14px;flex:1}
+  .bx-pkb>.bx-srch{margin:8px 18px 10px}
+  .bx-pkl{overflow:auto;padding:0 18px 20px}
+  .bx-pkt{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--muted,#8a8a93);margin:12px 2px 8px}
+  .bx-pkg{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px}
+  .bx-pkc{position:relative;display:flex;align-items:center;gap:10px;height:56px;padding:0 12px;border:1px solid var(--line,#e7e7e3);border-radius:12px;background:var(--surface,#fff);font:inherit;font-size:14px;font-weight:600;color:var(--ink,#18181b);text-align:left;cursor:pointer}
+  .bx-pkc:hover{border-color:var(--ink-3,#a1a1aa)}.bx-pkc.on{border-color:var(--ink,#18181b);box-shadow:inset 0 0 0 1px var(--ink,#18181b)}
+  .bx-pkc[hidden],.bx-pkg[hidden],.bx-pkt[hidden]{display:none}
+  .bx-pkc img,.bx-pkc>.bx-i{width:30px;height:30px;object-fit:contain;border-radius:6px;flex:none}
+  .bx-pkc span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .bx-pkc em{flex:none;color:var(--accent,#3362ab);display:grid}.bx-pkc em .bx-i{width:16px;height:16px}
+  .bx .bx-col.ver{height:auto;min-height:48px;padding:8px 12px;text-align:left}
+  .bx .bx-col.ver .vt{display:flex;flex-direction:column;gap:2px;line-height:1.25}
+  .bx .bx-col.ver small{font-size:11.5px;font-weight:500;color:var(--muted,#8a8a93)}
+  @media (max-width:760px){
+    .bx .bx-sup{flex:none;min-width:0;padding:0 12px}
+    .bx-pk{align-items:flex-end;padding:0}.bx-pkb{width:100%;max-height:88vh;border-radius:18px 18px 0 0;padding-bottom:env(safe-area-inset-bottom)}
+    .bx-pkg{grid-template-columns:repeat(2,minmax(0,1fr))}
+  }
 `;
 
   /* foglio di stampa: documento a parte in un riquadro nascosto (il browser non deve impaginare tutto il gestionale) */
@@ -507,7 +562,7 @@
       <div class="bx-main">
         <section class="bx-l">
           <div class="bx-tools">
-            <div class="bx-sups" role="tablist">${SUP.map(s => `<button type="button" role="tab" aria-selected="${s.k === sup}" class="bx-sup${s.k === sup ? ' on' : ''}" data-bxsup="${s.k}">${s.logo ? `<img src="${s.logo}" alt="">` : ic('pen')}${esc(s.n)}</button>`).join('')}</div>
+            <div class="bx-sups" role="tablist">${barSups().map(s => `<button type="button" role="tab" aria-selected="${s.k === sup}" class="bx-sup${s.k === sup ? ' on' : ''}" data-bxsup="${s.k}">${s.logo ? `<img src="${s.logo}" alt="">` : ic('pen')}${esc(s.n)}</button>`).join('')}${SUP.length > 3 ? `<button type="button" class="bx-sup bx-supall" data-bx="sups">${ic('grid')}Tutti i fornitori<em>${SUP.filter(s => s.file).length}</em></button>` : ''}</div>
             ${sup === 'libera' ? '' : `<div class="bx-srch">${ic('search')}<input id="bx-q" type="search" enterkeyhint="search" placeholder="Cerca o spara il codice a barre" value="${esc(q)}" autocomplete="off"><button type="button" class="bx-scan" data-bx="scan" aria-label="Leggi il codice a barre con la fotocamera" title="Leggi il codice a barre">${ic('bar')}</button></div><div id="bx-nav"></div>`}
           </div>
           <div class="bx-scroll" id="bx-scroll">${sup === 'libera' ? freeHtml() : '<div class="bx-empty">Carico il catalogo…</div>'}</div>
@@ -583,7 +638,7 @@
     const top = keepScroll ? el.scrollTop : 0;
     if (!grp && !words.length) {
       // pagina delle categorie
-      const G = groupsAll().map(g => ({ ...g, items: cat._bxi.filter(it => it._bg === g.k) })).filter(g => g.items.length);
+      const G = groupsFor(cat).map(g =>({ ...g, items: cat._bxi.filter(it => it._bg === g.k) })).filter(g => g.items.length);
       const other = cat._bxi.filter(it => it._bg === 'altro'); if (other.length) G.push({ k: 'altro', t: 'Altro', s: 'altri articoli', items: other });
       if (nav) nav.innerHTML = '';
       el.innerHTML = `<div class="bx-meta">${cat._bxi.length} articoli ${esc(supN(k))} · ${G.length} categorie</div><div class="bx-grid">${G.map((g, i) => {
@@ -597,7 +652,7 @@
     const cls = grp ? [...new Set(inG.map(it => it.cl).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'it')) : [];
     if (cl && !cls.includes(cl)) cl = '';
     const res = inG.filter(it => (!cl || it.cl === cl) && words.every(w => it._bk.includes(w)));
-    const gt = grp ? ((groupsAll().find(g => g.k === grp) || { t: 'Altro' }).t) : 'Risultati della ricerca';
+    const gt = grp ? ((groupsFor(cat).find(g => g.k === grp) || { t: 'Altro' }).t) : 'Risultati della ricerca';
     if (nav) nav.innerHTML = `<div class="bx-crumb"><button type="button" class="bx-b" data-bx="groups">${ic('back')}Categorie</button><b>${esc(gt)}</b><small>${res.length} ${res.length === 1 ? 'articolo' : 'articoli'}</small></div>${cls.length > 1 ? `<div class="bx-cls" style="margin-top:10px"><button type="button" class="bx-cl${cl ? '' : ' on'}" data-bxcl="">Tutti</button>${cls.map(c => `<button type="button" class="bx-cl${cl === c ? ' on' : ''}" data-bxcl="${esc(c)}">${esc(cap(c))}</button>`).join('')}</div>` : ''}`;
     el.innerHTML = res.length ? `<div class="bx-grid">${res.slice(0, lim).map((it, i) => cardHtml(cat, it, i < 6)).join('')}</div>${res.length > lim ? `<div class="bx-more"><button type="button" class="bx-b" data-bx="more">Mostra altri ${Math.min(30, res.length - lim)} (${res.length - lim} rimasti)</button></div>` : ''}` : '<div class="bx-empty">Nessun articolo trovato.<br>Prova con un altro nome o codice.</div>';
     el.scrollTop = top;
@@ -606,7 +661,7 @@
     const n = inBox(it.id), ns = (it.sz || []).length || 1, cv = coverOf(it);
     return `<button type="button" class="bx-card" data-bxopen="${esc(it.id)}">${n ? `<span class="bx-badge">${n} pz</span>` : ''}
       ${pic(imgOf(cat, cv), '', pri)}
-      <span class="tx"><b>${esc(it.n)}</b><small>${esc(it.id)} · ${esc(cap(it.sc || it.cl))}</small><span class="bx-swr">${it.c.slice(0, 10).map(c => `<i style="background:${hexOf(c[1])}"></i>`).join('')}</span><span class="bx-cnt">${it.c.length} ${it.c.length === 1 ? 'colore' : 'colori'} · ${ns} ${ns === 1 ? 'taglia' : 'taglie'}</span></span></button>`;
+      <span class="tx"><b>${esc(it.n)}</b><small>${esc(it.id)} · ${esc(cap(it.sc || it.cl))}</small>${cat.tool ? `<span class="bx-cnt">${it.c.length === 1 ? 'cod. ' + esc(it.c[0][0]) : it.c.length + ' versioni'}</span>` : `<span class="bx-swr">${it.c.slice(0, 10).map(c => `<i style="background:${hexOf(c[1])}"></i>`).join('')}</span><span class="bx-cnt">${it.c.length} ${it.c.length === 1 ? 'colore' : 'colori'} · ${ns} ${ns === 1 ? 'taglia' : 'taglie'}</span>`}</span></button>`;
   }
   function refreshBadges() {
     if (!root) return;
@@ -618,7 +673,7 @@
     const it = det; if (!it) return 0;
     const c = curCol(), cat = cats[sup];
     const ents = Object.entries(qty).filter(([, v]) => v > 0); if (!ents.length) return 0;
-    ents.forEach(([s0, v]) => addRow({ f: sup, id: it.id, n: it.n, c: cap(c[1]), cc: c[0], img: imgOf(cat, c), s: s0, q: v }));
+    ents.forEach(([s0, v]) => addRow({ f: sup, id: it.id, n: it.n, c: colNm(cat, c), cc: c[0], img: imgOf(cat, c), s: s0, q: v }));
     const n = ents.reduce((a, [, v]) => a + v, 0);
     try { navigator.vibrate && navigator.vibrate(12); } catch (x) { /* niente */ }
     saveNow(); qty = {};
@@ -630,7 +685,7 @@
   }
   /* ---------- v312: codici a barre (pistola USB/Bluetooth, fotocamera, o scritti nella ricerca) ----------
      bc-<fornitore>.json: { pre, d: { articolo: { colore: "TAGLIA:suffisso|…" } } } → codice = pre + suffisso. Niente prezzi. */
-  const BC_FILES = { payper: 'bc-payper.json?v=314', jrc: 'bc-jrc.json?v=314' };
+  const BC_FILES = { payper: 'bc-payper.json?v=314', jrc: 'bc-jrc.json?v=314', fischer: 'bc-fischer.json?v=319', milwaukee: 'bc-milwaukee.json?v=320' };
   let BCM = null, bcLoading = null;
   function loadBc() {
     if (BCM) return Promise.resolve(BCM);
@@ -651,7 +706,7 @@
     const hit = m.get(code) || (code.length === 12 ? m.get('0' + code) : null);
     if (!hit) { flashMsg(`Codice ${code} non trovato`, true); try { navigator.vibrate && navigator.vibrate([40, 60, 40]); } catch (e) { /* niente */ } return { ok: false, msg: 'Codice non trovato nei cataloghi' }; }
     const [k, id, cc, sz] = hit;
-    if (sup !== k) { det = null; qty = {}; sup = k; grp = ''; q = ''; cl = ''; lim = 30; render(); }
+    if (sup !== k) { det = null; qty = {}; sup = k; useSup(k); grp = ''; q = ''; cl = ''; lim = 30; render(); }
     if (det && !root.querySelector('#bx-ov')) det = null;
     let cat; try { cat = await loadCat(k); } catch (e) { flashMsg('Catalogo non disponibile', true); return { ok: false, msg: 'Catalogo non disponibile' }; }
     const it = cat._bxi.find(x => x.id === id);
@@ -669,7 +724,7 @@
       updDetSum();
     }
     try { navigator.vibrate && navigator.vibrate(15); } catch (e) { /* niente */ }
-    const msg = `${it.n} · ${col ? cap(col[1]) : 'colore non nel catalogo'}${szOk ? ' · ' + sz + ' (' + qty[sz] + ')' : sz ? ' · taglia ' + sz + ' non nel catalogo' : ''}`;
+    const msg = `${it.n} · ${col ? colNm(cat, col) : 'colore non nel catalogo'}${szOk ? (sz === 'Pz' ? '' : ' · ' + sz) + ' (' + qty[sz] + (sz === 'Pz' ? ' pz' : '') + ')' : sz ? ' · taglia ' + sz + ' non nel catalogo' : ''}`;
     flashMsg(moved ? `${moved} ${moved === 1 ? 'pezzo messo' : 'pezzi messi'} nella scatola · ${msg}` : msg, false);
     return { ok: true, msg };
   }
@@ -729,7 +784,7 @@
   const selN = () => Object.values(qty).reduce((a, v) => a + v, 0);
   const curCol = () => det && (det.c.find(x => x[0] === dCol) || det.c[0]);
   const inCol = cc => S.items.reduce((a, r) => a + (r.f === sup && r.id === det.id && r.cc === cc ? r.q : 0), 0);
-  const colsHtml = () => det.c.map(x => { const n = inCol(x[0]); return `<button type="button" class="bx-col${x[0] === dCol ? ' on' : ''}" data-bxcol="${esc(x[0])}"><i style="background:${hexOf(x[1])}"></i>${esc(cap(x[1]))}${n ? `<em>${n}</em>` : ''}</button>`; }).join('');
+  const colsHtml = () => det.c.map(x => { const n = inCol(x[0]); return `<button type="button" class="bx-col${x[0] === dCol ? ' on' : ''}${isTool() ? ' ver' : ''}" data-bxcol="${esc(x[0])}">${isTool() ? `<span class="vt">${esc(colNm(cats[sup], x))}<small>cod. ${esc(x[0])}</small></span>` : `<i style="background:${hexOf(x[1])}"></i>${esc(cap(x[1]))}`}${n ? `<em>${n}</em>` : ''}</button>`; }).join('');
   const sizesHtml = () => sizesOf(det, curCol()).map(s => { const v = qty[s] || 0; return `<div class="bx-mc${v ? ' has' : ''}"><span>${esc(s)}</span><div class="bx-step"><button type="button" data-bxsq="${esc(s)}" data-d="-1" aria-label="Meno">${MINUS}</button><input type="number" inputmode="numeric" min="0" value="${v || ''}" placeholder="0" data-bxsi="${esc(s)}" aria-label="Pezzi taglia ${esc(s)}"><button type="button" data-bxsq="${esc(s)}" data-d="1" aria-label="Più">${PLUS}</button></div></div>`; }).join('');
   function drawDet() {
     const ov = root.querySelector('#bx-ov'), it = det, cat = cats[sup]; if (!ov || !it) return;
@@ -739,8 +794,8 @@
       <div class="bx-db">
         <div class="bx-hero">${pic(imgOf(cat, c), '', true)}
           <div><h3>${esc(it.n)}</h3>${it.d ? `<p>${esc(it.d)}</p>` : ''}${spec.length ? `<div class="bx-spec">${spec.map(s => `<span>${esc(s)}</span>`).join('')}</div>` : ''}</div></div>
-        <div class="bx-sec"><h4>Colore <em id="bx-cn">${esc(cap(c[1]))}</em></h4><div class="bx-cols" id="bx-cols">${colsHtml()}</div></div>
-        <div class="bx-sec"><h4>Pezzi per taglia <em id="bx-sn"></em></h4><div class="bx-mx" id="bx-mx">${sizesHtml()}</div></div>
+        <div class="bx-sec"><h4>${cat.tool ? 'Versione' : 'Colore'} <em id="bx-cn">${esc(colNm(cat, c))}</em></h4><div class="bx-cols" id="bx-cols">${colsHtml()}</div></div>
+        <div class="bx-sec"><h4>${cat.tool ? 'Pezzi' : 'Pezzi per taglia'} <em id="bx-sn"></em></h4><div class="bx-mx" id="bx-mx">${sizesHtml()}</div></div>
       </div>
       <div class="bx-df"><div class="t" id="bx-dsum"></div>
         <button type="button" class="bx-b" data-bx="dclose">Chiudi</button>
@@ -755,14 +810,14 @@
     const c = curCol(), cat = cats[sup], hero = root.querySelector('.bx-hero .bx-pic'), u = imgOf(cat, c);
     if (hero) hero.outerHTML = pic(u, '', true);
     root.querySelectorAll('#bx-cols .bx-col').forEach(b => b.classList.toggle('on', b.dataset.bxcol === cc));
-    const cn = root.querySelector('#bx-cn'); if (cn) cn.textContent = cap(c[1]);
+    const cn = root.querySelector('#bx-cn'); if (cn) cn.textContent = colNm(cat, c);
     const mx = root.querySelector('#bx-mx'); if (mx) mx.innerHTML = sizesHtml();
     updDetSum();
   }
   function updDetSum() {
     if (!det || !root) return;
     const c = curCol(), sel = selN();
-    const s = root.querySelector('#bx-dsum'); if (s) s.innerHTML = sel ? `<b>${sel} ${sel === 1 ? 'pezzo' : 'pezzi'}</b><br>${esc(cap(c[1]))}` : 'Scrivi i pezzi';
+    const s = root.querySelector('#bx-dsum'); if (s) s.innerHTML = sel ? `<b>${sel} ${sel === 1 ? 'pezzo' : 'pezzi'}</b><br>${esc(colNm(cats[sup], c))}` : 'Scrivi i pezzi';
     const b = root.querySelector('[data-bx="add"]'); if (b) b.disabled = !sel;
     const h = root.querySelector('#bx-sn'); if (h) h.textContent = sel ? sel + ' da aggiungere' : '';
   }
@@ -798,9 +853,9 @@
       <div id="tb">${tablesHtml(G, n, box.n, 1)}</div>
       <div class="f"><span>Scatola ${box.n} · ${G.length} articoli · ${n} pezzi</span><span>Stampato il ${new Date().toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' })}</span></div></div></div></body></html>`;
   }
-  function rowsHtml(G) { return G.map(g => g.rows.map((r, i) => `<tr class="${i ? '' : 'g'}">${i ? '<td class="p"></td><td class="c"></td>' : `<td class="p">${esc(g.n)}<small>${esc([supN(g.f), g.id].filter(Boolean).join(' · '))}</small></td><td class="c">${esc(g.c || '—')}</td>`}<td class="s">${esc(r.s || 'TU')}</td><td class="q">${r.q}</td></tr>`).join('')).join(''); }
+  function rowsHtml(G) { return G.map(g => g.rows.map((r, i) => `<tr class="${i ? '' : 'g'}">${i ? '<td class="p"></td><td class="c"></td>' : `<td class="p">${esc(g.n)}<small>${esc([supN(g.f), g.id].filter(Boolean).join(' · '))}</small></td><td class="c">${esc(g.c || '—')}</td>`}<td class="s">${esc(szLab(r.s))}</td><td class="q">${r.q}</td></tr>`).join('')).join(''); }
   // formato compatto: una riga per articolo + colore, taglie affiancate
-  function rowsC(G) { return G.map(g => `<tr class="g"><td class="p">${esc(g.n)}<small>${esc([supN(g.f), g.id].filter(Boolean).join(' · '))}</small></td><td class="c">${esc(g.c || '—')}</td><td class="z">${g.rows.map(r => `<span>${esc(r.s || 'TU')}&nbsp;<b>${r.q}</b></span>`).join(' ')}</td><td class="q">${tot(g.rows)}</td></tr>`).join(''); }
+  function rowsC(G) { return G.map(g => `<tr class="g"><td class="p">${esc(g.n)}<small>${esc([supN(g.f), g.id].filter(Boolean).join(' · '))}</small></td><td class="c">${esc(g.c || '—')}</td><td class="z">${g.rows.map(r => `<span>${esc(szLab(r.s))}&nbsp;<b>${r.q}</b></span>`).join(' ')}</td><td class="q">${tot(g.rows)}</td></tr>`).join(''); }
   const TH = '<thead><tr><th>Nome prodotto</th><th>Colore</th><th class="s">Taglia</th><th class="q">Quantità</th></tr></thead>';
   const THC = '<thead><tr><th>Nome prodotto</th><th>Colore</th><th>Taglia e quantità</th><th class="q">Totale</th></tr></thead>';
   function tablesHtml(G, n, bn, cols, cmp) {
@@ -899,7 +954,7 @@
               doc.setDrawColor(i ? 185 : 0); doc.setLineWidth(i ? 0.15 : 0.35); doc.line(x, yy, x + w, yy);
               const ty = yy + pad + fs * PTMM * 0.82;
               if (!i) { font('bold', fs); doc.text(nl, cx(0), ty, { lineHeightFactor: 1.18 }); if (cd) { font('normal', small); doc.setTextColor(80); doc.text(cd, cx(0), ty + nl.length * lh - lh + slh + 0.2); doc.setTextColor(0); } font('normal', fs); doc.text(cl0, cx(1), ty, { lineHeightFactor: 1.18 }); }
-              font('bold', fs); doc.text(pt(r.s || 'TU'), (X[2] + X[3]) / 2, ty, { align: 'center' });
+              font('bold', fs); doc.text(pt(szLab(r.s)), (X[2] + X[3]) / 2, ty, { align: 'center' });
               font('bold', fs * 1.25); doc.text(String(r.q), X[4] - 1.2, ty + fs * 0.05, { align: 'right' });
             }
             yy += h;
@@ -907,7 +962,7 @@
         } else {
           // taglie affiancate «S 3  M 4», a capo se non ci stanno
           const zl = []; let line = [], lw = 0; const gap = fs * PTMM * 0.9;
-          g.rows.forEach(r => { const a = pt(r.s || 'TU') + ' ', b = String(r.q), ww = tw(a, 'normal', fs) + tw(b, 'bold', fs); if (line.length && lw + ww > cwid(2)) { zl.push(line); line = []; lw = 0; } line.push([a, b, lw]); lw += ww + gap; });
+          g.rows.forEach(r => { const a = pt(szLab(r.s)) + ' ', b = String(r.q), ww = tw(a, 'normal', fs) + tw(b, 'bold', fs); if (line.length && lw + ww > cwid(2)) { zl.push(line); line = []; lw = 0; } line.push([a, b, lw]); lw += ww + gap; });
           if (line.length) zl.push(line);
           const h = Math.max(nameH, colH, zl.length * lh, lh) + pad * 2;
           if (!dry) {
@@ -1082,7 +1137,7 @@
     if (e.target.id === 'bx-ov') { closeDet(); return; }
     const b = e.target.closest('button'); if (!b || !root.contains(b) || b.disabled) return;
     const d = b.dataset;
-    if (d.bxsup) { if (d.bxsup === sup) { if (grp || q) { grp = ''; q = ''; cl = ''; render(); } return; } sup = d.bxsup; grp = ''; q = ''; cl = ''; lim = 30; render(); return; }
+    if (d.bxsup) { root.querySelectorAll('.bx-pk').forEach(x => x.remove()); useSup(d.bxsup); if (d.bxsup === sup) { if (grp || q) { grp = ''; q = ''; cl = ''; render(); } return; } sup = d.bxsup; grp = ''; q = ''; cl = ''; lim = 30; render(); return; }
     if (d.bxgrp) { grp = d.bxgrp; cl = ''; lim = 30; list(); return; }
     if (d.bxcl != null) { cl = d.bxcl; lim = 30; list(); return; }
     if (d.bxopen) { openDet(d.bxopen); return; }
@@ -1103,6 +1158,8 @@
       case 'notesave': { noteRead(); const t0 = (noteDr && noteDr.t || '').trim(); if (!t0) { toast('Scrivi il testo della nota'); return; } S.notes = S.notes || []; const v = { t: t0.slice(0, 300), c: noteDr.c, p: !!noteDr.p }; if (noteEd === 'new') S.notes.push(v); else S.notes[noteEd] = v; noteEd = null; noteDr = null; saveNow(); reNotes(); reSide(); break; }
       case 'notedel': ask('Eliminare la nota?', '', 'Elimina', true).then(ok => { if (!ok) return; S.notes.splice(noteEd, 1); noteEd = null; noteDr = null; saveNow(); reSide(); }); break;
       case 'scan': scanCamera(); break;
+      case 'sups': supPicker(); break;
+      case 'pkclose': root.querySelectorAll('.bx-pk').forEach(x => x.remove()); break;
       case 'groups': grp = ''; q = ''; cl = ''; { const qi = root.querySelector('#bx-q'); if (qi) qi.value = ''; } list(); break;
       case 'more': lim += 30; list(true); break;
       case 'hist': view = view === 'hist' ? 'box' : 'hist'; if (view === 'hist' && window.matchMedia('(max-width:760px)').matches) { mob = true; root.classList.add('mob'); } reSide(); break;
@@ -1175,6 +1232,8 @@
   function openBox(ctx) {
     if (root) return;
     C = ctx && typeof ctx === 'object' ? ctx : {};
+    try { const L = C.sups ? C.sups() : null; if (Array.isArray(L) && L.length) SUP = [...L.filter(s => s && s.k && s.file && s.k !== 'libera'), SUP0[2]]; else SUP = SUP0.slice(); } catch (e) { SUP = SUP0.slice(); }
+    if (!SUP.some(s => s.k === sup)) sup = 'jrc';
     if (!document.getElementById('bx-css')) { const st = document.createElement('style'); st.id = 'bx-css'; st.textContent = BXCSS; document.head.appendChild(st); }
     preconnect();
     if (WEBKIT) setTimeout(() => loadPdf().catch(() => {}), 300);
@@ -1193,7 +1252,7 @@
     document.documentElement.style.overflow = 'hidden';
     render();
     // catalogo dell'altro fornitore in sottofondo: cambiando fornitore è già pronto
-    setTimeout(() => SUP.forEach(s => { if (s.file) loadCat(s.k).catch(() => {}); }), 600);
+    setTimeout(() => PIN.forEach(k => loadCat(k).catch(() => {})), 600);
     setTimeout(() => loadBc().catch(() => {}), 900);
   }
   function close() {
