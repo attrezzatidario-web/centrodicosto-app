@@ -1,4 +1,4 @@
-/* Scatole inventario (v313): prodotti JRC, Payper e Linea libera (a mano) → foglio A4 orizzontale da attaccare sulla scatola.
+/* Scatole inventario (v314): prodotti JRC, Payper e Linea libera (a mano) → foglio A4 orizzontale da attaccare sulla scatola.
    Catalogo diviso per categorie come nei Preventivi. Stato salvato sul dispositivo (localStorage «cdc_box»).
    Apertura: window.CDC_BOX.open(ctx) dal pulsante in Preventivi; ctx (facoltativo) = { load(sup), hex(nome colore), groups(), groupOf(classe), cover(articolo) } da app.js,
    così il catalogo già caricato nei Preventivi non si scarica di nuovo. */
@@ -393,7 +393,7 @@
   .bx-szc .bx-step button{width:28px;height:28px;border-radius:8px}
   .bx-szc .bx-step button svg{width:13px;height:13px}
   .bx-szc .bx-step input{width:44px;height:28px;font-size:15px}
-  /* scheda articolo (v313): una casella per taglia, un solo riquadro, contatore a griglia fissa (non può uscire dai bordi) */
+  /* scheda articolo (v314): una casella per taglia, un solo riquadro, contatore a griglia fissa (non può uscire dai bordi) */
   .bx .bx-mx{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:10px}
   .bx .bx-mc{display:block;padding:12px 10px 10px;border:1px solid var(--line,#e7e7e3);border-radius:14px;background:var(--surface,#fff);transition:border-color .15s,background .15s,box-shadow .15s}
   .bx .bx-mc>span{display:block;text-align:center;font-size:13px;font-weight:700;letter-spacing:.4px;color:var(--ink-2,#52525b);margin:0 0 8px}
@@ -581,14 +581,14 @@
     return n;
   }
   /* ---------- v312: codici a barre (pistola USB/Bluetooth, fotocamera, o scritti nella ricerca) ----------
-     bc-<fornitore>.json: { pre, d: { articolo: { colore: "TAGLIA:suffisso,…" } } } → codice = pre + suffisso. Niente prezzi. */
-  const BC_FILES = { payper: 'bc-payper.json' };
+     bc-<fornitore>.json: { pre, d: { articolo: { colore: "TAGLIA:suffisso|…" } } } → codice = pre + suffisso. Niente prezzi. */
+  const BC_FILES = { payper: 'bc-payper.json?v=314', jrc: 'bc-jrc.json?v=314' };
   let BCM = null, bcLoading = null;
   function loadBc() {
     if (BCM) return Promise.resolve(BCM);
     if (!bcLoading) bcLoading = Promise.all(Object.entries(BC_FILES).map(([k, f]) => fetch(f).then(r => r.ok ? r.json() : null).then(j => [k, j]).catch(() => [k, null]))).then(L => {
       const m = new Map();
-      L.forEach(([k, j]) => { if (!j || !j.d) return; Object.entries(j.d).forEach(([id, cs]) => Object.entries(cs).forEach(([cc, str]) => String(str).split(',').forEach(x => { const i = x.lastIndexOf(':'); if (i < 0) return; const sz = x.slice(0, i), c = x.slice(i + 1); m.set(c[0] === '=' ? c.slice(1) : (j.pre || '') + c, [k, id, cc, sz]); }))); });
+      L.forEach(([k, j]) => { if (!j || !j.d) return; Object.entries(j.d).forEach(([id, cs]) => Object.entries(cs).forEach(([cc, str]) => String(str).split(String(str).indexOf('|') >= 0 ? '|' : ',').forEach(x => { const i = x.lastIndexOf(':'); if (i < 0) return; const sz = x.slice(0, i), c = x.slice(i + 1); m.set(c[0] === '=' ? c.slice(1) : (j.pre || '') + c, [k, id, cc, sz]); }))); });
       BCM = m; return m;
     }).catch(e => { bcLoading = null; throw e; });
     return bcLoading;
@@ -1132,5 +1132,5 @@
     document.removeEventListener('keydown', onKey);
     root.remove(); root = null; det = null; document.documentElement.style.overflow = '';
   }
-  window.CDC_BOX = { open: openBox, close, pdf: box => loadPdf().then(() => pdfSheet(box)) };
+  window.CDC_BOX = { open: openBox, close, pdf: box => loadPdf().then(() => pdfSheet(box)), bc: () => loadBc().then(m => [...m.entries()]) };
 })();
