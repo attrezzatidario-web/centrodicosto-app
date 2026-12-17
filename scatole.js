@@ -711,7 +711,7 @@
   }
   /* ---------- v312: codici a barre (pistola USB/Bluetooth, fotocamera, o scritti nella ricerca) ----------
      bc-<fornitore>.json: { pre, d: { articolo: { colore: "TAGLIA:suffisso|…" } } } → codice = pre + suffisso. Niente prezzi. */
-  const BC_FILES = { payper: 'bc-payper.json?v=314', jrc: 'bc-jrc.json?v=314', fischer: 'bc-fischer.json?v=319', milwaukee: 'bc-milwaukee.json?v=320', ffg: 'bc-ffg.json?v=322', benman: 'bc-benman.json?v=322', hugo: 'bc-hugo.json?v=322', bullvit: 'bc-bullvit.json?v=323', usag: 'bc-usag.json?v=324', dewalt: 'bc-dewalt.json?v=324', stanley: 'bc-stanley.json?v=324' };
+  const BC_FILES = { payper: 'bc-payper.json?v=314', jrc: 'bc-jrc.json?v=314', fischer: 'bc-fischer.json?v=319', milwaukee: 'bc-milwaukee.json?v=328', ffg: 'bc-ffg.json?v=322', benman: 'bc-benman.json?v=322', hugo: 'bc-hugo.json?v=322', bullvit: 'bc-bullvit.json?v=323', usag: 'bc-usag.json?v=324', dewalt: 'bc-dewalt.json?v=324', stanley: 'bc-stanley.json?v=324' };
   let BCM = null, bcLoading = null;
   function loadBc() {
     if (BCM) return Promise.resolve(BCM);
