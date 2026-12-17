@@ -6811,7 +6811,7 @@
   const loadLib = src => new Promise((res, rej) => { if (document.querySelector(`script[data-lib="${src}"]`)) return res(); const s = document.createElement('script'); s.src = src; s.dataset.lib = src; s.onload = res; s.onerror = () => rej(new Error('Libreria PDF non caricata')); document.head.appendChild(s); });
   // v304: Preventivi › «Scatole inventario» (scatole.js): JRC, Payper e Linea libera, foglio A4 per la scatola.
   // Usa i cataloghi già caricati dei Preventivi (pvLoad) e le stesse categorie (PV_GROUPS)
-  document.addEventListener('click', async e => { if (!e.target.closest || !e.target.closest('#pv-box')) return; try { await loadLib('scatole.js?v=323'); window.CDC_BOX.open({ load: s => pvLoad(s), hex: pvHex, groups: () => PV_GROUPS, sups: () => pvGSups().filter(k => k !== 'mag' && k !== 'srv').map(k => ({ k, n: PV_SUP[k].n, file: PV_SUP[k].file, logo: 'logo-' + k + '.svg' })), groupOf: pvGroupOf, cover: pvCover,
+  document.addEventListener('click', async e => { if (!e.target.closest || !e.target.closest('#pv-box')) return; try { await loadLib('scatole.js?v=324'); window.CDC_BOX.open({ load: s => pvLoad(s), hex: pvHex, groups: () => PV_GROUPS, sups: () => pvGSups().filter(k => k !== 'mag' && k !== 'srv').map(k => ({ k, n: PV_SUP[k].n, file: PV_SUP[k].file, logo: 'logo-' + k + '.svg' })), groupOf: pvGroupOf, cover: pvCover,
       // v308: scatole nel database (Config «box:…»), visibili da tutti i profili; permesso = Preventivi
       cfg: () => db.config || {}, write: ops => write(ops), canWrite: () => isOwnerU() && !(me && me.ruolo === 'lettura') && secPerm('preventivi') === 'w', // i dipendenti: serve Code.gs con «box:» in cfgSec
       uid: (() => { const s0 = String((me && (me.email || me.dip)) || 'locale').toLowerCase(); let h = 5381; for (let i = 0; i < s0.length; i++) h = ((h << 5) + h + s0.charCodeAt(i)) >>> 0; return h.toString(36); })(),
@@ -8521,7 +8521,7 @@
   /* v317: codici a barre dei fornitori (bc-payper.json, bc-jrc.json: gli stessi delle Scatole inventario, senza prezzi)
      EAN → [fornitore, id articolo del catalogo, codice colore, taglia]. Valgono in tutto il gestionale:
      artByCode (magazzino, DDT, carico/scarico, documenti interni), ricerca e scansione dei Preventivi. */
-  const SUP_BC = { payper: 'bc-payper.json?v=314', jrc: 'bc-jrc.json?v=314', fischer: 'bc-fischer.json?v=319', milwaukee: 'bc-milwaukee.json?v=320', ffg: 'bc-ffg.json?v=322', benman: 'bc-benman.json?v=322', hugo: 'bc-hugo.json?v=322', bullvit: 'bc-bullvit.json?v=323' };
+  const SUP_BC = { payper: 'bc-payper.json?v=314', jrc: 'bc-jrc.json?v=314', fischer: 'bc-fischer.json?v=319', milwaukee: 'bc-milwaukee.json?v=320', ffg: 'bc-ffg.json?v=322', benman: 'bc-benman.json?v=322', hugo: 'bc-hugo.json?v=322', bullvit: 'bc-bullvit.json?v=323', usag: 'bc-usag.json?v=324', dewalt: 'bc-dewalt.json?v=324', stanley: 'bc-stanley.json?v=324' };
   let supBcM = null, supBcP = null;
   function supBcLoad() {
     if (supBcM) return Promise.resolve(supBcM);
@@ -8561,7 +8561,7 @@
     if (view !== 'preventivi') location.hash = '#preventivi'; else renderPv();
     window.scrollTo(0, 0);
     setTimeout(() => { const inp = k && document.querySelector(`[data-pvq="${CSS.escape(k)}"]`); if (inp) { inp.scrollIntoView({ block: 'center', behavior: 'smooth' }); const td = inp.closest('td') || inp.closest('.pv-tq'); if (td) { td.classList.remove('pv-hit'); void td.offsetWidth; td.classList.add('pv-hit'); } } }, 120);
-    toast(`${it.n}${c ? ' · ' + c[1] : ''}${k ? (it.sz[si] === 'Pz' ? '' : ' · ' + it.sz[si]) + ' (' + pvGridQ[it.id][k] + ' pz)' : h[3] ? ' · taglia ' + h[3] + ' non nel catalogo' : ''}`);
+    toast(`${it.n}${c && c[1] ? ' · ' + c[1] : ''}${k ? (it.sz[si] === 'Pz' ? '' : ' · ' + it.sz[si]) + ' (' + pvGridQ[it.id][k] + ' pz)' : h[3] ? ' · taglia ' + h[3] + ' non nel catalogo' : ''}`);
     return true;
   }
   // pistola lettore (USB/Bluetooth) nel gestionale: cifre velocissime + Invio. Nei Preventivi apre il prodotto,
