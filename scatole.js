@@ -136,10 +136,11 @@
     }
     return loading[k];
   }
-  const imgOf = (cat, c) => c && c[4] && !/^(cimg:|data:)/.test(c[4]) ? (/^https?:/.test(c[4]) ? c[4] : (cat.imgPre || '') + c[4] + (cat.imgSuf || '')) : '';
+  // v325: foto come nei Preventivi (C.img = pvImg): anche quelle dentro i file del gestionale («cimg:», Stanley, DeWalt, USAG), caricate da app.js
+  const imgOf = (cat, c) => C.img ? (C.img(cat, c) || '') : c && c[4] && !/^(cimg:|data:)/.test(c[4]) ? (/^https?:/.test(c[4]) ? c[4] : (cat.imgPre || '') + c[4] + (cat.imgSuf || '')) : '';
   // foto con riquadro «in caricamento» e dissolvenza; se manca, simbolo della scatola
   const PH = `<svg class="bx-phi" viewBox="0 0 24 24" aria-hidden="true">${IC.box}</svg>`;
-  const pic = (src, cls, pri) => `<span class="bx-pic ${cls || ''}">${src ? `<img src="${esc(src)}" alt="" decoding="async" referrerpolicy="no-referrer"${pri ? ' fetchpriority="high"' : ' loading="lazy"'}>` : PH}</span>`;
+  const pic = (src, cls, pri) => `<span class="bx-pic ${cls || ''}">${src && /^cimg:/.test(src) ? `<img data-csrc="${esc(src)}:${cls === 'big' ? 'f' : 't'}" alt="">` : src ? `<img src="${esc(src)}" alt="" decoding="async" referrerpolicy="no-referrer"${pri ? ' fetchpriority="high"' : ' loading="lazy"'}>` : PH}</span>`;
 
   const rowKey = r => [r.f, r.id || '', norm(r.n), norm(r.c), norm(r.s)].join('|');
   function addRow(r) {
@@ -792,7 +793,7 @@
     ov.innerHTML = `<div class="bx-dr" role="dialog" aria-label="${esc(it.n)}">
       <div class="bx-dh"><div class="t"><small>${esc(supN(sup))} · ${esc(it.id)}</small><b>${esc(it.n)}</b></div><button type="button" class="bx-b gh bx-ib" data-bx="dclose" aria-label="Chiudi">${ic('x')}</button></div>
       <div class="bx-db">
-        <div class="bx-hero">${pic(imgOf(cat, c), '', true)}
+        <div class="bx-hero">${pic(imgOf(cat, c), 'big', true)}
           <div><h3>${esc(it.n)}</h3>${it.d ? `<p>${esc(it.d)}</p>` : ''}${spec.length ? `<div class="bx-spec">${spec.map(s => `<span>${esc(s)}</span>`).join('')}</div>` : ''}</div></div>
         <div class="bx-sec"><h4>${cat.tool ? 'Versione' : 'Colore'} <em id="bx-cn">${esc(colNm(cat, c))}</em></h4><div class="bx-cols" id="bx-cols">${colsHtml()}</div></div>
         <div class="bx-sec"><h4>${cat.tool ? 'Pezzi' : 'Pezzi per taglia'} <em id="bx-sn"></em></h4><div class="bx-mx" id="bx-mx">${sizesHtml()}</div></div>
@@ -808,7 +809,7 @@
     if (!det || cc === dCol) return;
     dCol = cc; qty = {};
     const c = curCol(), cat = cats[sup], hero = root.querySelector('.bx-hero .bx-pic'), u = imgOf(cat, c);
-    if (hero) hero.outerHTML = pic(u, '', true);
+    if (hero) hero.outerHTML = pic(u, 'big', true);
     root.querySelectorAll('#bx-cols .bx-col').forEach(b => b.classList.toggle('on', b.dataset.bxcol === cc));
     const cn = root.querySelector('#bx-cn'); if (cn) cn.textContent = colNm(cat, c);
     const mx = root.querySelector('#bx-mx'); if (mx) mx.innerHTML = sizesHtml();
