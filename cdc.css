@@ -4619,3 +4619,10 @@ mark { background: color-mix(in srgb, #f5b301 40%, transparent); color: inherit;
 @keyframes pvhit { 0% { box-shadow: 0 0 0 0 rgba(51,98,171,.6); background: var(--accent-soft); } 100% { box-shadow: 0 0 0 14px rgba(51,98,171,0); } }
 .pv-szc.pv-hit { animation: pvhit .8s ease-out 2; background: var(--accent-soft); }
 .pv-szc.pv-hit .pv-qi { border-color: var(--accent); font-weight: 700; color: var(--accent); }
+/* v318: pulsante fotocamera nella ricerca dei Preventivi */
+.pv-sb .pv-cam { flex: none; display: grid; place-items: center; width: 40px; height: 40px; margin-right: -8px; border: 0; border-radius: 10px; background: var(--accent-soft); color: var(--accent); cursor: pointer; padding: 0; transition: background .15s, transform .1s; }
+.pv-sb .pv-cam:hover { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.pv-sb .pv-cam:active { transform: scale(.94); }
+.pv-sb .pv-cam svg { width: 22px; height: 22px; stroke: currentColor; }
+.pv-sb.sm .pv-cam { width: 34px; height: 34px; margin-right: -6px; }
+.pv-sb.sm .pv-cam svg { width: 19px; height: 19px; }
