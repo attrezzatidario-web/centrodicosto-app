@@ -4612,3 +4612,6 @@ mark { background: color-mix(in srgb, #f5b301 40%, transparent); color: inherit;
 .gh-rings, .ov-svg .ov-rp { animation: none !important; }
 .gh-f, .gh-ep, .gh-op, .gl-flow, .gl-op, .cm-pin.on .cm-pulse, .ga-svg .ga-pulse, .ga-svg .ga-w1, .ga-svg .ga-w2, .ga-svg .ga-bub, .ax-grid { animation-iteration-count: 3 !important; }
 .ga-svg .gg-ndl { animation-iteration-count: 1, 2 !important; }
+/* v303: pulsante «Scatole inventario» nei Preventivi (scatole.js) */
+#pv-box { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 30%, var(--line)); background: var(--accent-soft); }
+#pv-box:hover { border-color: var(--accent); }
