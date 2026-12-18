@@ -1,4 +1,4 @@
-/* Scatole inventario (v331): prodotti JRC, Payper e Linea libera (a mano) → foglio A4 orizzontale da attaccare sulla scatola.
+/* Scatole inventario (v332): prodotti JRC, Payper e Linea libera (a mano) → foglio A4 orizzontale da attaccare sulla scatola.
    Catalogo diviso per categorie come nei Preventivi. Stato salvato sul dispositivo (localStorage «cdc_box»).
    Apertura: window.CDC_BOX.open(ctx) dal pulsante in Preventivi; ctx (facoltativo) = { load(sup), hex(nome colore), groups(), groupOf(classe), cover(articolo) } da app.js,
    così il catalogo già caricato nei Preventivi non si scarica di nuovo. */
@@ -550,6 +550,18 @@
   .bx-gs i::after{content:'';position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.2);transition:transform .15s}
   .bx-gs input:checked+i{background:var(--accent,#3362ab)}.bx-gs input:checked+i::after{transform:translateX(18px)}
   .bx-gs input:focus-visible+i{outline:2px solid var(--accent,#3362ab);outline-offset:2px}
+  /* v332: suono */
+  .bx-snd{margin-top:12px;border:1px solid var(--line,#e7e7e3);border-radius:14px;background:var(--surface,#fff);overflow:hidden}
+  .bx-snd .bx-gs{margin:0;border:0;border-radius:0}
+  .bx-sndb{display:flex;flex-direction:column;gap:12px;padding:4px 14px 14px;border-top:1px solid var(--line,#efefec)}.bx-sndb[hidden]{display:none}
+  .bx-sndb>small{font-size:12.5px;color:var(--muted,#71717a)}
+  .bx-vol{display:flex;align-items:center;gap:12px;padding-top:10px;font-size:14px;font-weight:600}
+  .bx-vol input{flex:1;accent-color:var(--accent,#3362ab);height:28px}
+  .bx-vol b{min-width:22px;text-align:right;font-variant-numeric:tabular-nums}
+  .bx-tst{display:flex;flex-wrap:wrap;gap:8px}
+  .bx-tst .bx-b{flex:1 1 140px;height:42px;font-size:13.5px;justify-content:center}.bx-tst .bx-b .bx-i{width:16px;height:16px}
+  .bx-tst .bx-b.ok{color:#15803d;border-color:#bbf7d0;background:#f0fdf4}
+  .bx-tst .bx-b.ko{color:#b91c1c;border-color:#fecaca;background:#fef2f2}
   @media (pointer:coarse){.bx .bx-gunb{height:48px}}
   @media (max-width:760px){.bx .bx-gunb span{display:none}.bx .bx-gunb{width:48px;padding:0;justify-content:center}}
   /* v329: fornitori fissati nella barra + codici aggiunti a mano */
@@ -922,13 +934,27 @@
     { k: 'conta', t: 'Apri e conta', d: 'Si apre il prodotto e ogni lettura fa +1 sulla taglia. Quando spari un altro prodotto, i pezzi vanno nella scatola da soli.' },
     { k: 'vista', t: 'Solo vista', d: 'Si apre il prodotto sul colore e sulla taglia giusti. Scrivi tu la quantità e premi Aggiungi (o Invio).' }
   ];
-  function gun() { let g = {}; try { g = JSON.parse(localStorage.getItem(GUN_KEY) || '{}') || {}; } catch (e) { g = {}; } return { m: GUN_M.some(x => x.k === g.m) ? g.m : 'conta', q: Math.min(999, Math.max(1, Math.round(+g.q || 1))), snd: g.snd !== false }; }
+  function gun() { let g = {}; try { g = JSON.parse(localStorage.getItem(GUN_KEY) || '{}') || {}; } catch (e) { g = {}; } return { m: GUN_M.some(x => x.k === g.m) ? g.m : 'conta', q: Math.min(999, Math.max(1, Math.round(+g.q || 1))), snd: g.snd !== false, vol: Math.min(10, Math.max(1, Math.round(+g.vol || 10))) }; }
   function setGun(p) { const g = Object.assign(gun(), p); try { localStorage.setItem(GUN_KEY, JSON.stringify(g)); } catch (e) { /* niente */ } return g; }
   const gunLab = () => (GUN_M.find(x => x.k === gun().m) || GUN_M[1]).t;
+  /* v332: suoni più forti e ben diversi tra loro (volume 1–10 nelle impostazioni, di base al massimo)
+     ok  = due toni acuti che salgono (come una cassa)  ·  errore = tre colpi bassi e ruvidi  ·  comando = due toni che scendono */
   let AC = null;
-  function beep(ok) {
-    if (!gun().snd) return;
-    try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); const o = AC.createOscillator(), g = AC.createGain(); o.type = 'sine'; o.frequency.value = ok ? 1320 : 260; g.gain.setValueAtTime(0.0001, AC.currentTime); g.gain.exponentialRampToValueAtTime(0.18, AC.currentTime + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, AC.currentTime + (ok ? 0.09 : 0.28)); o.connect(g); g.connect(AC.destination); o.start(); o.stop(AC.currentTime + (ok ? 0.1 : 0.3)); } catch (e) { /* niente */ }
+  function tone(t0, f, dur, type, peak, f2) {
+    const o = AC.createOscillator(), g = AC.createGain();
+    o.type = type; o.frequency.setValueAtTime(f, t0); if (f2) o.frequency.linearRampToValueAtTime(f2, t0 + dur);
+    g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(peak, t0 + 0.006); g.gain.setValueAtTime(peak, t0 + dur * 0.7); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(g); g.connect(AC.destination); o.start(t0); o.stop(t0 + dur + 0.02);
+  }
+  function beep(kind, force) {
+    const G = gun(); if (!G.snd && !force) return;
+    try {
+      AC = AC || new (window.AudioContext || window.webkitAudioContext)(); if (AC.state === 'suspended') AC.resume();
+      const t = AC.currentTime + 0.01, v = G.vol / 10;
+      if (kind === 'cmd') { tone(t, 1568, 0.09, 'square', 0.5 * v); tone(t + 0.1, 1047, 0.13, 'square', 0.5 * v); }
+      else if (kind === true || kind === 'ok') { tone(t, 1760, 0.075, 'square', 0.55 * v); tone(t + 0.085, 2637, 0.12, 'square', 0.55 * v); }
+      else { for (let i = 0; i < 3; i++) { tone(t + i * 0.17, 140, 0.12, 'sawtooth', 0.85 * v); tone(t + i * 0.17, 147, 0.12, 'square', 0.35 * v); } }
+    } catch (e) { /* niente */ }
   }
   function gunPanel() {
     if (!root) return; root.querySelectorAll('.bx-pk').forEach(x => x.remove());
@@ -938,7 +964,14 @@
       <div class="bx-pkl">
         <div class="bx-gm" role="radiogroup" aria-label="Modalità">${GUN_M.map(x => `<button type="button" role="radio" aria-checked="${g.m === x.k}" class="bx-gmo${g.m === x.k ? ' on' : ''}" data-gm="${x.k}"><i></i><span><b>${x.t}</b><small>${x.d}</small></span></button>`).join('')}</div>
         <div class="bx-gq"${g.m === 'cart' ? '' : ' hidden'}><span><b>Pezzi per ogni lettura</b><small>Modalità Carrello</small></span><div class="bx-step"><button type="button" data-gq="-1" aria-label="Meno">${MINUS}</button><input type="number" inputmode="numeric" min="1" max="999" value="${g.q}" id="bx-gqi" aria-label="Pezzi per ogni lettura"><button type="button" data-gq="1" aria-label="Più">${PLUS}</button></div></div>
-        <label class="bx-gs"><span><b>Suono a ogni lettura</b><small>Bip acuto se il codice è giusto, basso se non lo trova</small></span><input type="checkbox" id="bx-gsnd"${g.snd ? ' checked' : ''}><i></i></label>
+        <div class="bx-snd">
+          <label class="bx-gs"><span><b>Suono a ogni lettura</b><small>Suoni diversi se il codice è giusto o se non lo trova</small></span><input type="checkbox" id="bx-gsnd"${g.snd ? ' checked' : ''}><i></i></label>
+          <div class="bx-sndb"${g.snd ? '' : ' hidden'}>
+            <label class="bx-vol"><span>Volume</span><input type="range" id="bx-gvol" min="1" max="10" step="1" value="${g.vol}" aria-label="Volume dei suoni"><b id="bx-gvolv">${g.vol}</b></label>
+            <div class="bx-tst"><button type="button" class="bx-b ok" data-gt="ok">${ic('check')}Prova: trovato</button><button type="button" class="bx-b ko" data-gt="ko">${ic('x')}Prova: non trovato</button><button type="button" class="bx-b" data-gt="cmd">${ic('box')}Prova: salva</button></div>
+            <small>Il volume dipende anche da quello del telefono o del computer: tienilo alto.</small>
+          </div>
+        </div>
         <p class="bx-bcn">Le impostazioni valgono su questo dispositivo. Il codice comando «Salva nella scatola» funziona in tutte le modalità.</p>
       </div></div>`;
     const qi = o.querySelector('#bx-gqi'), gq = o.querySelector('.bx-gq');
@@ -948,9 +981,13 @@
       const b = e.target.closest('button'); if (!b) return;
       if (b.dataset.gm) { setGun({ m: b.dataset.gm }); o.querySelectorAll('.bx-gmo').forEach(x => { const on = x.dataset.gm === b.dataset.gm; x.classList.toggle('on', on); x.setAttribute('aria-checked', on); }); gq.hidden = b.dataset.gm !== 'cart'; reGunBtn(); e.stopPropagation(); }
       else if (b.dataset.gq) { qi.value = Math.max(1, Math.min(999, (+qi.value || 1) + +b.dataset.gq)); upd(); e.stopPropagation(); }
+      else if (b.dataset.gt) { beep(b.dataset.gt === 'ko' ? false : b.dataset.gt, true); e.stopPropagation(); }
     });
     qi.addEventListener('input', e => { e.stopPropagation(); }); qi.addEventListener('change', upd);
-    o.querySelector('#bx-gsnd').addEventListener('change', e => { setGun({ snd: e.target.checked }); if (e.target.checked) beep(true); });
+    o.querySelector('#bx-gsnd').addEventListener('change', e => { setGun({ snd: e.target.checked }); o.querySelector('.bx-sndb').hidden = !e.target.checked; if (e.target.checked) beep(true); });
+    const vi = o.querySelector('#bx-gvol'), vv = o.querySelector('#bx-gvolv');
+    vi.addEventListener('input', e => { e.stopPropagation(); vv.textContent = vi.value; });
+    vi.addEventListener('change', () => { setGun({ vol: vi.value }); beep(true); });
     root.appendChild(o);
   }
   function reGunBtn() { const b = root && root.querySelector('.bx-gunb'); if (b) { b.classList.toggle('cart', gun().m === 'cart'); const s = b.querySelector('span'); if (s) s.textContent = gunLab(); } }
@@ -984,9 +1021,9 @@
     const [k, id, cc, sz] = hit;
     if (sup !== k) { det = null; qty = {}; sup = k; useSup(k); grp = ''; q = ''; cl = ''; lim = 30; render(); barToSel(); }
     if (det && !root.querySelector('#bx-ov')) det = null;
-    let cat; try { cat = await loadCat(k); } catch (e) { flashMsg('Catalogo non disponibile', true); return { ok: false, msg: 'Catalogo non disponibile' }; }
+    let cat; try { cat = await loadCat(k); } catch (e) { beep(false); flashMsg('Catalogo non disponibile', true); return { ok: false, msg: 'Catalogo non disponibile' }; }
     const it = cat._bxi.find(x => x.id === id);
-    if (!it) { flashMsg(`Codice ${code}: articolo non presente nel catalogo`, true); return { ok: false, msg: 'Articolo non nel catalogo' }; }
+    if (!it) { beep(false); flashMsg(`Codice ${code}: articolo non presente nel catalogo`, true); return { ok: false, msg: 'Articolo non nel catalogo' }; }
     const col = it.c.find(x => x[0] === cc);
     const GM = gun().m; // v330: modalità della pistola
     if (GM === 'cart' && col && sizesOf(it, col).includes(sz)) return cartAdd(cat, it, col, sz);
@@ -1008,7 +1045,7 @@
     }
     try { navigator.vibrate && navigator.vibrate(15); } catch (e) { /* niente */ }
     const msg = `${it.n} · ${col ? colNm(cat, col) : 'colore non nel catalogo'}${szOk ? (sz === 'Pz' ? '' : ' · ' + sz) + (GM === 'vista' ? ' · scrivi la quantità' : ' (' + qty[sz] + (sz === 'Pz' ? ' pz' : '') + ')') : sz ? ' · taglia ' + sz + ' non nel catalogo' : ''}`;
-    flashMsg(moved ? `${moved} ${moved === 1 ? 'pezzo messo' : 'pezzi messi'} nella scatola · ${msg}` : msg, !szOk && GM === 'cart'); beep(true);
+    flashMsg(moved ? `${moved} ${moved === 1 ? 'pezzo messo' : 'pezzi messi'} nella scatola · ${msg}` : msg, !szOk && GM === 'cart'); beep(!(!szOk && GM === 'cart'));
     return { ok: true, msg };
   }
   // v313: codice comando «Salva nella scatola e cerca il prossimo» (EAN-13 riservato, nessun prodotto lo usa)
@@ -1021,7 +1058,7 @@
     if (qi) { qi.value = ''; if (grp || cl) { grp = ''; cl = ''; list(); } setTimeout(() => { try { qi.focus({ preventScroll: true }); } catch (e) { qi.focus(); } }, 30); }
     try { navigator.vibrate && navigator.vibrate([15, 40, 15]); } catch (e) { /* niente */ }
     const msg = n ? `${n} ${n === 1 ? 'pezzo salvato' : 'pezzi salvati'} nella scatola ${cName()} · spara il prossimo` : 'Pronto: spara il prossimo articolo';
-    flashMsg(msg, false);
+    flashMsg(msg, false); beep('cmd');
     return { ok: true, msg };
   }
   // pistola lettore: scrive le cifre molto in fretta e poi Invio. Si riconosce dal ritmo e non finisce nei campi.
