@@ -1,4 +1,4 @@
-/* Scatole inventario (v333): prodotti JRC, Payper e Linea libera (a mano) → foglio A4 orizzontale da attaccare sulla scatola.
+/* Scatole inventario (v334): prodotti JRC, Payper e Linea libera (a mano) → foglio A4 orizzontale da attaccare sulla scatola.
    Catalogo diviso per categorie come nei Preventivi. Stato salvato sul dispositivo (localStorage «cdc_box»).
    Apertura: window.CDC_BOX.open(ctx) dal pulsante in Preventivi; ctx (facoltativo) = { load(sup), hex(nome colore), groups(), groupOf(classe), cover(articolo) } da app.js,
    così il catalogo già caricato nei Preventivi non si scarica di nuovo. */
@@ -115,17 +115,47 @@
   }
   // con il permesso di scrivere: elenco = database; senza (es. dipendente): database + scatole rimaste solo su questo dispositivo
   function syncHist() { if (!DB()) return; const D = dbBoxes(); if (canW()) { S.hist = D; return; } const have = {}; D.forEach(b => { have[b.n] = 1; }); S.hist = D.concat((S.hist || []).filter(h => !have[h.n] && !h.u)); }
-  let draftT = 0, draftLast = '';
+  /* v334: TEMPO REALE tra i dispositivi dello stesso profilo. La scatola in preparazione si scrive nel gestionale 1,5 s dopo
+     l'ultima modifica (con l'id di questo dispositivo, DEV); app.js mentre la sezione è aperta chiede gli aggiornamenti ogni
+     pochi secondi e chiama CDC_BOX.sync(): qui si prende la versione dell'altro dispositivo se su questo non c'è niente da scrivere. */
+  const DEV = Math.random().toString(36).slice(2, 10);
+  const draftVal = () => ({ n: S.n, mode: S.mode, ti: S.ti, tid: S.tid, items: slim(S.items), notes: S.notes || [], edit: S.edit ? { n: S.edit.n, t: S.edit.t, ti: S.edit.ti, back: S.edit.back ? { n: S.edit.back.n, mode: S.edit.back.mode, ti: S.edit.back.ti, tid: S.edit.back.tid, items: slim(S.edit.back.items), notes: S.edit.back.notes || [] } : null } : null, by: C.who || '' });
+  const draftSig = v => JSON.stringify([+v.n || 1, v.mode === 'tit' ? 'tit' : 'num', v.ti || '', v.tid || '', slim(v.items), v.notes || [], v.edit ? [v.edit.n, v.edit.ti || ''] : null]);
+  let draftT = 0, draftLast = '', localT = 0;
   function draftDb() {
     if (!canW()) return;
+    localT = Date.now();
     clearTimeout(draftT);
     draftT = setTimeout(() => {
-      const v = { n: S.n, mode: S.mode, ti: S.ti, tid: S.tid, items: slim(S.items), notes: S.notes || [], edit: S.edit ? { n: S.edit.n, t: S.edit.t, ti: S.edit.ti, back: S.edit.back ? { n: S.edit.back.n, mode: S.edit.back.mode, ti: S.edit.back.ti, tid: S.edit.back.tid, items: slim(S.edit.back.items), notes: S.edit.back.notes || [] } : null } : null, by: C.who || '' };
-      const js = JSON.stringify(v); if (js === draftLast) return; draftLast = js;
-      v.t = Date.now(); dbPut(wKey(), v);
-    }, 4000); // v330: si scrive nel gestionale dopo 4 s di pausa (mentre si spara non si ferma nulla)
+      draftT = 0;
+      const v = draftVal(), js = draftSig(v); if (js === draftLast) return; draftLast = js;
+      v.t = Date.now(); v.d = DEV; dbPut(wKey(), v);
+    }, 1500);
   }
-  function draftFlush() { if (draftT) { clearTimeout(draftT); draftT = 0; draftLast = ''; const v = { n: S.n, mode: S.mode, ti: S.ti, tid: S.tid, items: slim(S.items), notes: S.notes || [], edit: S.edit || null, by: C.who || '', t: Date.now() }; if (canW()) dbPut(wKey(), v); } }
+  function draftFlush() { if (draftT) { clearTimeout(draftT); draftT = 0; const v = draftVal(); draftLast = draftSig(v); v.t = Date.now(); v.d = DEV; if (canW()) dbPut(wKey(), v); } }
+  let remoteMsgT = 0;
+  function remoteSync() {
+    if (!root || !DB()) return;
+    const c = cfgAll(), w = c[wKey()];
+    // scatola in preparazione: si prende quella dell'altro dispositivo solo se qui non ci sono modifiche da scrivere
+    if (w && Array.isArray(w.items) && w.d !== DEV && !draftT && Date.now() - localT > 1500) {
+      const rs = draftSig(w);
+      if (rs !== draftSig(draftVal())) {
+        S.n = Math.max(1, +w.n || 1); S.mode = w.mode === 'tit' ? 'tit' : 'num'; S.ti = String(w.ti || ''); S.tid = String(w.tid || '');
+        S.items = w.items; S.notes = Array.isArray(w.notes) ? w.notes : []; S.edit = w.edit || null; noteEd = null;
+        draftLast = rs;
+        try { S.dbT = Date.now(); localStorage.setItem(KEY, JSON.stringify(canW() ? Object.assign({}, S, { hist: [] }) : S)); } catch (e) { /* niente */ }
+        reSide();
+        if (det) { const cs = root.querySelector('#bx-cols'); if (cs) cs.innerHTML = colsHtml(); }
+        if (Date.now() - remoteMsgT > 8000) { remoteMsgT = Date.now(); toast('Scatola aggiornata da un altro dispositivo'); }
+      }
+    }
+    // scatole stampate, fornitori fissati, codici aggiunti a mano
+    const sigH = () => JSON.stringify((S.hist || []).map(h => [h.n, h.u || h.t || 0]));
+    const h0 = sigH(); syncHist();
+    if (sigH() !== h0 && view === 'hist') reSide();
+    reBar(); if (det) reBc();
+  }
   // all'apertura: scatola in preparazione dal database (se più recente), e caricamento delle scatole che erano solo su questo dispositivo
   function dbInit() {
     if (!DB()) return;
@@ -1645,5 +1675,5 @@
     root.remove(); root = null; det = null; document.documentElement.style.overflow = '';
     try { C.onClose && C.onClose(); } catch (e) { /* niente */ }
   }
-  window.CDC_BOX = { open: openBox, close, pdf: box => loadPdf().then(() => pdfSheet(box)), bc: () => loadBc().then(m => [...m.entries()]) };
+  window.CDC_BOX = { open: openBox, close, sync: () => { try { remoteSync(); } catch (e) { /* niente */ } }, isOpen: () => !!root, pdf: box => loadPdf().then(() => pdfSheet(box)), bc: () => loadBc().then(m => [...m.entries()]) };
 })();

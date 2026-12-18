@@ -617,8 +617,11 @@
     } finally { syncing = false; setSync(); }
     if (queue.length && online) setTimeout(flush, 4000);
   }
+  let pulling = false;
   async function pull(showToast) {
     if (isLocal()) { if (showToast) toast('Modalità solo dispositivo'); return; }
+    if (pulling && !showToast) return; // v334: mai due letture insieme (le Scatole ne chiedono una ogni pochi secondi)
+    pulling = true;
     try {
       setSync('Aggiorno…');
       if (!tok) { showLogin(); return; }
@@ -632,14 +635,26 @@
       db.syncT = j.data.t || 0;
       if (j.data.user) applyMe(j.data.user);
       pulledAt = Date.now(); online = true;
-      if (changed) { applyMany(queue); save(); render(); } else { clearTimeout(idbT); idbT = setTimeout(idbSave, 1200); } // niente di nuovo: la pagina non si ridisegna
+      if (changed) { applyMany(queue); save(); if (document.querySelector('.bx')) boxRenderPend = true; else render(); if (window.CDC_BOX && window.CDC_BOX.sync) window.CDC_BOX.sync(); } else { clearTimeout(idbT); idbT = setTimeout(idbSave, 1200); } // niente di nuovo: la pagina non si ridisegna
       if (showToast) toast('Dati aggiornati');
     } catch (e) {
-      if (e instanceof AuthError) return;
+      if (e instanceof AuthError) { pulling = false; return; }
       online = false;
       if (showToast) toast('Impossibile collegarsi');
     }
+    pulling = false;
     setSync(); flush();
+  }
+  // v334: con le Scatole inventario aperte (e la pagina in vista) gli aggiornamenti degli altri dispositivi arrivano ogni 4 secondi
+  let boxLiveT = 0;
+  function boxLive(on) {
+    clearInterval(boxLiveT); boxLiveT = 0;
+    if (!on || isLocal() || DEMO) return;
+    boxLiveT = setInterval(() => {
+      if (!window.CDC_BOX || !window.CDC_BOX.isOpen || !window.CDC_BOX.isOpen()) { clearInterval(boxLiveT); boxLiveT = 0; return; }
+      if (document.hidden || !online || syncing || pulling) return;
+      pull();
+    }, 4000);
   }
   // v131: unisce le righe cambiate (upsert per id), toglie quelle eliminate, sostituisce i fogli riletti per intero
   function mergeDelta(d, v) {
@@ -6813,11 +6828,11 @@
   const loadLib = src => new Promise((res, rej) => { if (document.querySelector(`script[data-lib="${src}"]`)) return res(); const s = document.createElement('script'); s.src = src; s.dataset.lib = src; s.onload = res; s.onerror = () => rej(new Error('Libreria PDF non caricata')); document.head.appendChild(s); });
   // v304: Preventivi › «Scatole inventario» (scatole.js): JRC, Payper e Linea libera, foglio A4 per la scatola.
   // Usa i cataloghi già caricati dei Preventivi (pvLoad) e le stesse categorie (PV_GROUPS)
-  document.addEventListener('click', async e => { if (!e.target.closest || !e.target.closest('#pv-box')) return; try { await loadLib('scatole.js?v=333'); window.CDC_BOX.open({ bcLoad: supBcLoad, onClose: () => { if (boxRenderPend) { boxRenderPend = false; render(); } }, load: s => pvLoad(s), hex: pvHex, img: pvImg, groups: () => PV_GROUPS, sups: () => pvGSups().filter(k => k !== 'mag' && k !== 'srv').map(k => ({ k, n: PV_SUP[k].n, file: PV_SUP[k].file, logo: 'logo-' + k + '.svg' })), groupOf: pvGroupOf, cover: pvCover,
+  document.addEventListener('click', async e => { if (!e.target.closest || !e.target.closest('#pv-box')) return; try { await loadLib('scatole.js?v=334'); window.CDC_BOX.open({ bcLoad: supBcLoad, onClose: () => { boxLive(false); if (boxRenderPend) { boxRenderPend = false; render(); } }, load: s => pvLoad(s), hex: pvHex, img: pvImg, groups: () => PV_GROUPS, sups: () => pvGSups().filter(k => k !== 'mag' && k !== 'srv').map(k => ({ k, n: PV_SUP[k].n, file: PV_SUP[k].file, logo: 'logo-' + k + '.svg' })), groupOf: pvGroupOf, cover: pvCover,
       // v308: scatole nel database (Config «box:…»), visibili da tutti i profili; permesso = Preventivi
       cfg: () => db.config || {}, write: ops => write(ops), canWrite: () => (isOwnerU() || +((String(db.v || '').match(/cdc-5\.(\d+)/) || [])[1] || 0) >= 48) && !(me && me.ruolo === 'lettura') && secPerm('preventivi') === 'w', // v327: i dipendenti con Preventivi «Modifica» salvano nel gestionale da Code.gs cdc-5.48 («box:» in cfgSec)
       uid: (() => { const s0 = String((me && (me.email || me.dip)) || 'locale').toLowerCase(); let h = 5381; for (let i = 0; i < s0.length; i++) h = ((h << 5) + h + s0.charCodeAt(i)) >>> 0; return h.toString(36); })(),
-      who: (me && me.nome) || '' }); } catch { toast('Sezione non disponibile: controlla la connessione e riprova'); } });
+      who: (me && me.nome) || '' }); boxLive(true); if (!DEMO && !isLocal() && Date.now() - pulledAt > 3000) pull(); /* v334: tempo reale con gli altri dispositivi */ } catch { toast('Sezione non disponibile: controlla la connessione e riprova'); } });
   const b64 = buf => { const u8 = new Uint8Array(buf); let s = ''; for (let i = 0; i < u8.length; i += 32768) s += String.fromCharCode.apply(null, u8.subarray(i, i + 32768)); return btoa(s); };
   let pdfFonts = null;
   const loadFonts = () => pdfFonts || (pdfFonts = Promise.all(['regular', 'semibold', 'bold'].map(w => fetch(`font-inter-${w}.ttf`).then(r => { if (!r.ok) throw new Error('font'); return r.arrayBuffer(); }).then(b => [w, b64(b)]))).catch(() => { pdfFonts = null; return null; }));
@@ -11127,7 +11142,7 @@
     window.addEventListener('online', () => { online = true; flush(); setSync(); });
     window.addEventListener('offline', () => { online = false; setSync(); });
     let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { if (view === 'movimenti' || view === 'articoli') render(); if (view === 'lyreco' && $('#ly-list')) { renderLyList(); renderLyDocs(); pzMap.redraw(); } if (view === 'amazon' && $('#am-list')) { renderAmList(); renderAmOrds(); pzMap.redraw(); } if (view === 'piazzali' || view === 'fischer') pzMap.redraw(); }, 200); });
-    document.addEventListener('visibilitychange', () => { if (!document.hidden && url && !isLocal() && Date.now() - pulledAt > 60000) pull(); }); // v118: al massimo una volta al minuto
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && url && !isLocal() && (Date.now() - pulledAt > 60000 || (window.CDC_BOX && window.CDC_BOX.isOpen && window.CDC_BOX.isOpen()))) pull(); }); // v118: al massimo una volta al minuto
   }
 
   async function start() {
