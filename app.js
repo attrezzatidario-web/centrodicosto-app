@@ -276,7 +276,7 @@
     return 'w';
   }
   const SHEET_SEC = { Movimenti: 'attrezzatura', GLS: 'gls', Gasolio: 'gasolio', Fatture: 'fatture', Lyreco: 'lyreco', LyrecoFatture: 'lyreco', Amazon: 'amazon', AmazonArticoli: 'amazon', Clienti: 'clienti', Articoli: 'magazzino', MagMov: 'magazzino', DDT: 'vendite', Vendite: 'vendite', Incassi: 'incassi', Fornitori: 'fornitori', DocForn: 'fornitori', Dipendenti: 'dipendenti', Presenze: 'dipendenti', Assenze: 'dipendenti', Carte: 'notespese', Fondi: 'notespese', Spese: 'notespese', Estratti: 'notespese' };
-  const cfgSec = k => { k = String(k || ''); return /^pv:|^pvClienti$|^pvAcq|^pvLink|^pvList|^persList$|^servizi$|^pvRic|^box:/.test(k) ? 'preventivi' : /^tro:|^tr[A-Z]|^trClienti$|^torental/.test(k) ? 'torental' : /^fif?:|^fiFatt$/.test(k) ? 'fischer' : /^cnt/.test(k) ? 'cantieri' : 'impostazioni'; };
+  const cfgSec = k => { k = String(k || ''); return /^pv:|^pvClienti$|^pvAcq|^pvLink|^pvList|^persList$|^servizi$|^pvRic|^box:|^bcx:/.test(k) ? 'preventivi' : /^tro:|^tr[A-Z]|^trClienti$|^torental/.test(k) ? 'torental' : /^fif?:|^fiFatt$/.test(k) ? 'fischer' : /^cnt/.test(k) ? 'cantieri' : 'impostazioni'; };
   const opSec = op => op.sheet === 'Config' ? cfgSec(op.row ? op.row.chiave : op.id) : (SHEET_SEC[op.sheet] || 'impostazioni');
   const AREA_MOD = { gls: 'gls', gas: 'gasolio', ly: 'lyreco', am: 'amazon' };
   // la demo ricorda sul dispositivo il settore scelto; gli altri gestionali lo prendono dal registro «Gestionali»
@@ -6811,7 +6811,7 @@
   const loadLib = src => new Promise((res, rej) => { if (document.querySelector(`script[data-lib="${src}"]`)) return res(); const s = document.createElement('script'); s.src = src; s.dataset.lib = src; s.onload = res; s.onerror = () => rej(new Error('Libreria PDF non caricata')); document.head.appendChild(s); });
   // v304: Preventivi › «Scatole inventario» (scatole.js): JRC, Payper e Linea libera, foglio A4 per la scatola.
   // Usa i cataloghi già caricati dei Preventivi (pvLoad) e le stesse categorie (PV_GROUPS)
-  document.addEventListener('click', async e => { if (!e.target.closest || !e.target.closest('#pv-box')) return; try { await loadLib('scatole.js?v=328'); window.CDC_BOX.open({ load: s => pvLoad(s), hex: pvHex, img: pvImg, groups: () => PV_GROUPS, sups: () => pvGSups().filter(k => k !== 'mag' && k !== 'srv').map(k => ({ k, n: PV_SUP[k].n, file: PV_SUP[k].file, logo: 'logo-' + k + '.svg' })), groupOf: pvGroupOf, cover: pvCover,
+  document.addEventListener('click', async e => { if (!e.target.closest || !e.target.closest('#pv-box')) return; try { await loadLib('scatole.js?v=329'); window.CDC_BOX.open({ load: s => pvLoad(s), hex: pvHex, img: pvImg, groups: () => PV_GROUPS, sups: () => pvGSups().filter(k => k !== 'mag' && k !== 'srv').map(k => ({ k, n: PV_SUP[k].n, file: PV_SUP[k].file, logo: 'logo-' + k + '.svg' })), groupOf: pvGroupOf, cover: pvCover,
       // v308: scatole nel database (Config «box:…»), visibili da tutti i profili; permesso = Preventivi
       cfg: () => db.config || {}, write: ops => write(ops), canWrite: () => (isOwnerU() || +((String(db.v || '').match(/cdc-5\.(\d+)/) || [])[1] || 0) >= 48) && !(me && me.ruolo === 'lettura') && secPerm('preventivi') === 'w', // v327: i dipendenti con Preventivi «Modifica» salvano nel gestionale da Code.gs cdc-5.48 («box:» in cfgSec)
       uid: (() => { const s0 = String((me && (me.email || me.dip)) || 'locale').toLowerCase(); let h = 5381; for (let i = 0; i < s0.length; i++) h = ((h << 5) + h + s0.charCodeAt(i)) >>> 0; return h.toString(36); })(),
@@ -8532,7 +8532,9 @@
     }).catch(e => { supBcP = null; throw e; });
     return supBcP;
   }
-  const supBcHit = code => { const k = String(code || '').replace(/\D/g, ''); if (!supBcM || k.length < 8 || k.length > 14) return null; return supBcM.get(k) || (k.length === 12 ? supBcM.get('0' + k) : null) || null; };
+  // v329: codici aggiunti a mano dalle Scatole (Config «bcx:<fornitore>|<articolo>|<colore>|<taglia>» = { e, k }): valgono per primi
+  const supBcX = k => { const c = db.config || {}; for (const key in c) { if (key.indexOf('bcx:') !== 0) continue; const v = c[key]; if (!v || typeof v !== 'object' || !v.e) continue; if (String(v.e) === k || (k.length === 12 && String(v.e) === '0' + k)) { const p = key.slice(4).split('|'); if (p.length < 4) continue; const sz = p.pop(), cc = p.pop(), s = p.shift(); return [s, p.join('|'), cc, sz]; } } return null; };
+  const supBcHit = code => { const k = String(code || '').replace(/\D/g, ''); if (k.length < 8 || k.length > 14) return null; const x = supBcX(k); if (x) return x; if (!supBcM) return null; return supBcM.get(k) || (k.length === 12 ? supBcM.get('0' + k) : null) || null; };
   // prepara codici e cataloghi (Payper e JRC) prima di una lettura: chiamata da scanOpen, Magazzino e Preventivi
   function supBcWarm() { const p = supBcLoad().catch(() => null); Object.keys(SUP_BC).forEach(s => { if (PV_SUP[s] && !pvCats[s]) pvLoad(s).catch(() => {}); }); return p; }
   // articolo di magazzino collegato a quel prodotto, colore e taglia (se c'è solo senza taglia, quello)
