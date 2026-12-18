@@ -1,4 +1,4 @@
-/* Scatole inventario (v334): prodotti JRC, Payper e Linea libera (a mano) → foglio A4 orizzontale da attaccare sulla scatola.
+/* Scatole inventario (v335): prodotti JRC, Payper e Linea libera (a mano) → foglio A4 orizzontale da attaccare sulla scatola.
    Catalogo diviso per categorie come nei Preventivi. Stato salvato sul dispositivo (localStorage «cdc_box»).
    Apertura: window.CDC_BOX.open(ctx) dal pulsante in Preventivi; ctx (facoltativo) = { load(sup), hex(nome colore), groups(), groupOf(classe), cover(articolo) } da app.js,
    così il catalogo già caricato nei Preventivi non si scarica di nuovo. */
@@ -150,11 +150,12 @@
         if (Date.now() - remoteMsgT > 8000) { remoteMsgT = Date.now(); toast('Scatola aggiornata da un altro dispositivo'); }
       }
     }
-    // scatole stampate, fornitori fissati, codici aggiunti a mano
+    // scatole stampate, fornitori fissati, codici aggiunti a mano: si ridisegna SOLO la parte che è cambiata davvero (v335)
     const sigH = () => JSON.stringify((S.hist || []).map(h => [h.n, h.u || h.t || 0]));
     const h0 = sigH(); syncHist();
     if (sigH() !== h0 && view === 'hist') reSide();
-    reBar(); if (det) reBc();
+    const ps = JSON.stringify(pins()); if (ps !== remoteSync.ps) { if (remoteSync.ps != null) reBar(); remoteSync.ps = ps; }
+    const xs = JSON.stringify(xAll().map(r => [r.key, r.e, r.kf])); if (xs !== remoteSync.xs) { if (remoteSync.xs != null && det) reBc(); remoteSync.xs = xs; }
   }
   // all'apertura: scatola in preparazione dal database (se più recente), e caricamento delle scatole che erano solo su questo dispositivo
   function dbInit() {

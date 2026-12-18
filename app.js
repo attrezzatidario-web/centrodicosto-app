@@ -64,7 +64,10 @@
   const dbKey = () => 'data|' + ((me && me.email) || '') + '|' + ((me && me.ws) || '');
   let db = DEMO ? { movimenti: [], config: {}, ai: false } : LS.get('cdc_data', { movimenti: [], config: {}, ai: false });
   let pulledAt = 0, idbT = null;
-  const idbSave = () => { clearTimeout(idbT); idbT = null; if (DEMO || !me || isLocal()) return; IDB.set(dbKey(), db).catch(() => {}); };
+  // v335: con le Scatole inventario aperte la copia completa dei dati sul dispositivo (lenta con tanti dati: bloccava lo schermo
+  // a ogni aggiornamento) si rimanda alla chiusura o a quando si esce dall'app; i dati sono comunque già nel Foglio Google
+  let idbPend = false;
+  const idbSave = force => { clearTimeout(idbT); idbT = null; if (DEMO || !me || isLocal()) return; if (force !== true && document.querySelector('.bx')) { idbPend = true; return; } idbPend = false; IDB.set(dbKey(), db).catch(() => {}); };
   if (!db.gls) db.gls = [];
   if (!db.gasolio) db.gasolio = [];
   if (!db.fatture) db.fatture = [];
@@ -72,8 +75,8 @@
   let syncing = false, online = navigator.onLine;
   const isLocal = () => url === 'local' || DEMO;
   const save = () => { prodIdx = null; dbChanged(); if (DEMO) return; LS.set('cdc_queue', queue); clearTimeout(idbT); idbT = setTimeout(idbSave, 1200); };
-  addEventListener('pagehide', () => { if (idbT) idbSave(); });
-  document.addEventListener('visibilitychange', () => { if (document.hidden && idbT) idbSave(); });
+  addEventListener('pagehide', () => { if (idbT || idbPend) idbSave(true); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && (idbT || idbPend)) idbSave(true); });
 
   /* ================= Utils ================= */
   // v118: ricorda il risultato di funzioni pure su testi (chiavi dei nomi, date): con migliaia di righe le stesse si ripetono di continuo
@@ -617,7 +620,7 @@
     } finally { syncing = false; setSync(); }
     if (queue.length && online) setTimeout(flush, 4000);
   }
-  let pulling = false;
+  let pulling = false, pullMe = '';
   async function pull(showToast) {
     if (isLocal()) { if (showToast) toast('Modalità solo dispositivo'); return; }
     if (pulling && !showToast) return; // v334: mai due letture insieme (le Scatole ne chiedono una ogni pochi secondi)
@@ -633,7 +636,7 @@
       if (j.data && j.data.delta) changed = mergeDelta(j.data, j.v);
       else db = { movimenti: j.data.movimenti || [], config: j.data.config || {}, ai: !!j.data.ai, aik: j.data.aiKeys || { gemini: !!j.data.ai }, aiFirst: j.data.aiFirst || 'gemini', v: j.v, gls: j.data.gls || (j.v >= 'cdc-1.1' ? [] : db.gls || []), gasolio: j.data.gasolio || (j.v >= 'cdc-1.2' ? [] : db.gasolio || []), pdf: j.data.pdf || [], fatture: j.data.fatture || (j.v >= 'cdc-1.4' ? [] : db.fatture || []), lyreco: j.data.lyreco || (j.v >= 'cdc-1.6' ? [] : db.lyreco || []), lyfatture: j.data.lyfatture || (j.v >= 'cdc-1.6' ? [] : db.lyfatture || []), amazon: j.data.amazon || (j.v >= 'cdc-1.7' ? [] : db.amazon || []), amazonart: j.data.amazonart || (j.v >= 'cdc-1.7' ? [] : db.amazonart || []) , clienti: j.data.clienti || [], articoli: j.data.articoli || [], magmov: j.data.magmov || [], ddt: j.data.ddt || [], vendite: j.data.vendite || [], incassi: j.data.incassi || [], fornitori: j.data.fornitori || [], dipendenti: j.data.dipendenti || [], presenze: j.data.presenze || [], assenze: j.data.assenze || [], carte: j.data.carte || [], fondi: j.data.fondi || [], spese: j.data.spese || [], estratti: j.data.estratti || [], staff: j.data.staff || [], fullT: j.data.t ? Date.now() : 0 };
       db.syncT = j.data.t || 0;
-      if (j.data.user) applyMe(j.data.user);
+      if (j.data.user) { const us = JSON.stringify(j.data.user); if (us !== pullMe) { pullMe = us; applyMe(j.data.user); } } // v335: menu e intestazioni si rifanno solo se il profilo è cambiato
       pulledAt = Date.now(); online = true;
       if (changed) { applyMany(queue); save(); if (document.querySelector('.bx')) boxRenderPend = true; else render(); if (window.CDC_BOX && window.CDC_BOX.sync) window.CDC_BOX.sync(); } else { clearTimeout(idbT); idbT = setTimeout(idbSave, 1200); } // niente di nuovo: la pagina non si ridisegna
       if (showToast) toast('Dati aggiornati');
@@ -6828,7 +6831,7 @@
   const loadLib = src => new Promise((res, rej) => { if (document.querySelector(`script[data-lib="${src}"]`)) return res(); const s = document.createElement('script'); s.src = src; s.dataset.lib = src; s.onload = res; s.onerror = () => rej(new Error('Libreria PDF non caricata')); document.head.appendChild(s); });
   // v304: Preventivi › «Scatole inventario» (scatole.js): JRC, Payper e Linea libera, foglio A4 per la scatola.
   // Usa i cataloghi già caricati dei Preventivi (pvLoad) e le stesse categorie (PV_GROUPS)
-  document.addEventListener('click', async e => { if (!e.target.closest || !e.target.closest('#pv-box')) return; try { await loadLib('scatole.js?v=334'); window.CDC_BOX.open({ bcLoad: supBcLoad, onClose: () => { boxLive(false); if (boxRenderPend) { boxRenderPend = false; render(); } }, load: s => pvLoad(s), hex: pvHex, img: pvImg, groups: () => PV_GROUPS, sups: () => pvGSups().filter(k => k !== 'mag' && k !== 'srv').map(k => ({ k, n: PV_SUP[k].n, file: PV_SUP[k].file, logo: 'logo-' + k + '.svg' })), groupOf: pvGroupOf, cover: pvCover,
+  document.addEventListener('click', async e => { if (!e.target.closest || !e.target.closest('#pv-box')) return; try { await loadLib('scatole.js?v=335'); window.CDC_BOX.open({ bcLoad: supBcLoad, onClose: () => { boxLive(false); if (idbPend) idbSave(true); if (boxRenderPend) { boxRenderPend = false; render(); } }, load: s => pvLoad(s), hex: pvHex, img: pvImg, groups: () => PV_GROUPS, sups: () => pvGSups().filter(k => k !== 'mag' && k !== 'srv').map(k => ({ k, n: PV_SUP[k].n, file: PV_SUP[k].file, logo: 'logo-' + k + '.svg' })), groupOf: pvGroupOf, cover: pvCover,
       // v308: scatole nel database (Config «box:…»), visibili da tutti i profili; permesso = Preventivi
       cfg: () => db.config || {}, write: ops => write(ops), canWrite: () => (isOwnerU() || +((String(db.v || '').match(/cdc-5\.(\d+)/) || [])[1] || 0) >= 48) && !(me && me.ruolo === 'lettura') && secPerm('preventivi') === 'w', // v327: i dipendenti con Preventivi «Modifica» salvano nel gestionale da Code.gs cdc-5.48 («box:» in cfgSec)
       uid: (() => { const s0 = String((me && (me.email || me.dip)) || 'locale').toLowerCase(); let h = 5381; for (let i = 0; i < s0.length; i++) h = ((h << 5) + h + s0.charCodeAt(i)) >>> 0; return h.toString(36); })(),
