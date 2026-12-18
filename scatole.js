@@ -1,4 +1,4 @@
-/* Scatole inventario (v332): prodotti JRC, Payper e Linea libera (a mano) → foglio A4 orizzontale da attaccare sulla scatola.
+/* Scatole inventario (v333): prodotti JRC, Payper e Linea libera (a mano) → foglio A4 orizzontale da attaccare sulla scatola.
    Catalogo diviso per categorie come nei Preventivi. Stato salvato sul dispositivo (localStorage «cdc_box»).
    Apertura: window.CDC_BOX.open(ctx) dal pulsante in Preventivi; ctx (facoltativo) = { load(sup), hex(nome colore), groups(), groupOf(classe), cover(articolo) } da app.js,
    così il catalogo già caricato nei Preventivi non si scarica di nuovo. */
@@ -812,7 +812,7 @@
   }
   /* ---------- v312: codici a barre (pistola USB/Bluetooth, fotocamera, o scritti nella ricerca) ----------
      bc-<fornitore>.json: { pre, d: { articolo: { colore: "TAGLIA:suffisso|…" } } } → codice = pre + suffisso. Niente prezzi. */
-  const BC_FILES = { payper: 'bc-payper.json?v=314', jrc: 'bc-jrc.json?v=314', fischer: 'bc-fischer.json?v=319', milwaukee: 'bc-milwaukee.json?v=328', ffg: 'bc-ffg.json?v=322', benman: 'bc-benman.json?v=322', hugo: 'bc-hugo.json?v=322', bullvit: 'bc-bullvit.json?v=323', usag: 'bc-usag.json?v=324', dewalt: 'bc-dewalt.json?v=324', stanley: 'bc-stanley.json?v=324' };
+  const BC_FILES = { payper: 'bc-payper.json?v=314', jrc: 'bc-jrc.json?v=314', fischer: 'bc-fischer.json?v=319', milwaukee: 'bc-milwaukee.json?v=333', ffg: 'bc-ffg.json?v=322', benman: 'bc-benman.json?v=322', hugo: 'bc-hugo.json?v=322', bullvit: 'bc-bullvit.json?v=323', usag: 'bc-usag.json?v=324', dewalt: 'bc-dewalt.json?v=324', stanley: 'bc-stanley.json?v=324' };
   let BCM = null, bcLoading = null;
   function loadBc() {
     if (BCM) return Promise.resolve(BCM);
