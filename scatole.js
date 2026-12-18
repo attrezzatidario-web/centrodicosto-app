@@ -1,4 +1,4 @@
-/* Scatole inventario (v329): prodotti JRC, Payper e Linea libera (a mano) → foglio A4 orizzontale da attaccare sulla scatola.
+/* Scatole inventario (v330): prodotti JRC, Payper e Linea libera (a mano) → foglio A4 orizzontale da attaccare sulla scatola.
    Catalogo diviso per categorie come nei Preventivi. Stato salvato sul dispositivo (localStorage «cdc_box»).
    Apertura: window.CDC_BOX.open(ctx) dal pulsante in Preventivi; ctx (facoltativo) = { load(sup), hex(nome colore), groups(), groupOf(classe), cover(articolo) } da app.js,
    così il catalogo già caricato nei Preventivi non si scarica di nuovo. */
@@ -43,7 +43,7 @@
     search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>', print: '<path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M6 14h12v7H6z"/>',
     x: '<path d="M6 6l12 12M18 6L6 18"/>', hist: '<path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/><path d="M12 7v5l3 2"/>', pen: '<path d="M4 20h4L20 8l-4-4L4 16z"/>',
     bar: '<path d="M4 6v12M7 6v12M10 6v12M14 6v12M17 6v12M20 6v12" stroke-width="1.6"/>', plus: '<path d="M12 5v14M5 12h14"/>', trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>', chev: '<path d="M9 6l6 6-6 6"/>', grid: '<rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>',
-    pin: '<path d="M9 3.5h6l-1 6 3.2 3.5H6.8L10 9.5z"/><path d="M12 13v7.5"/>', check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>', cam: '<path d="M4 8h3l2-2.5h6L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>'
+    pin: '<path d="M9 3.5h6l-1 6 3.2 3.5H6.8L10 9.5z"/><path d="M12 13v7.5"/>', gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/>', check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>', cam: '<path d="M4 8h3l2-2.5h6L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>'
   };
   const MINUS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg>', PLUS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg>', BIN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></svg>';
   const ic = (k, c) => `<svg class="${c || 'bx-i'}" viewBox="0 0 24 24" aria-hidden="true">${IC[k]}</svg>`;
@@ -522,6 +522,33 @@
   .bx-pkc img,.bx-pkc>.bx-i{width:30px;height:30px;object-fit:contain;border-radius:6px;flex:none}
   .bx-pkc span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .bx-pkc em{flex:none;color:var(--accent,#3362ab);display:grid}.bx-pkc em .bx-i{width:16px;height:16px}
+  /* v330: impostazioni della pistola */
+  .bx .bx-srow{display:flex;gap:8px;align-items:center}.bx .bx-srow>.bx-srch{flex:1;min-width:0}
+  .bx .bx-gunb{flex:none;display:inline-flex;align-items:center;gap:7px;height:44px;padding:0 14px;border:1px solid var(--line,#e7e7e3);border-radius:10px;background:var(--surface,#fff);font-size:13px;font-weight:600;color:var(--ink-2,#3f3f46);white-space:nowrap}
+  .bx .bx-gunb .bx-i{width:16px;height:16px}
+  .bx .bx-gunb.cart{background:var(--accent,#3362ab);border-color:var(--accent,#3362ab);color:#fff}
+  .bx-gunp .bx-pkb{width:min(520px,100%)}
+  .bx-gm{display:flex;flex-direction:column;gap:8px;margin-top:6px}
+  .bx-gmo{display:flex;gap:12px;align-items:flex-start;width:100%;padding:14px;border:1.5px solid var(--line,#e7e7e3);border-radius:14px;background:var(--surface,#fff);text-align:left;font:inherit;cursor:pointer;color:var(--ink,#18181b)}
+  .bx-gmo i{flex:none;width:20px;height:20px;margin-top:1px;border:2px solid var(--line-2,#c4c4c0);border-radius:50%;position:relative}
+  .bx-gmo.on{border-color:var(--accent,#3362ab);background:var(--accent-soft,#eef3fb)}
+  .bx-gmo.on i{border-color:var(--accent,#3362ab)}.bx-gmo.on i::after{content:'';position:absolute;inset:3px;border-radius:50%;background:var(--accent,#3362ab)}
+  .bx-gmo span{display:flex;flex-direction:column;gap:3px}.bx-gmo b{font-size:15px}.bx-gmo small{font-size:13px;line-height:1.4;color:var(--muted,#71717a)}
+  .bx-gq,.bx-gs{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:12px;padding:12px 14px;border:1px solid var(--line,#e7e7e3);border-radius:14px;background:var(--surface,#fff)}
+  .bx-gq[hidden]{display:none}
+  .bx-gq span,.bx-gs span{display:flex;flex-direction:column;gap:2px}.bx-gq b,.bx-gs b{font-size:14px}.bx-gq small,.bx-gs small{font-size:12.5px;color:var(--muted,#71717a)}
+  .bx-gq .bx-step{display:grid;grid-template-columns:38px 56px 38px;align-items:center;height:40px;border:1px solid var(--line,#e7e7e3);border-radius:10px;overflow:hidden;background:var(--surface-2,#f4f4f2)}
+  .bx-gq .bx-step button{height:100%;border:0;background:transparent;display:grid;place-items:center;color:var(--ink,#18181b);cursor:pointer}
+  .bx-gq .bx-step svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+  .bx-gq .bx-step input{width:100%;height:100%;border:0;background:transparent;text-align:center;font:inherit;font-size:17px;font-weight:700;-moz-appearance:textfield;padding:0}
+  .bx-gq .bx-step input::-webkit-inner-spin-button{-webkit-appearance:none}
+  .bx-gs{cursor:pointer}.bx-gs input{position:absolute;opacity:0;pointer-events:none}
+  .bx-gs i{flex:none;width:44px;height:26px;border-radius:13px;background:var(--line-2,#d4d4d0);position:relative;transition:background .15s}
+  .bx-gs i::after{content:'';position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.2);transition:transform .15s}
+  .bx-gs input:checked+i{background:var(--accent,#3362ab)}.bx-gs input:checked+i::after{transform:translateX(18px)}
+  .bx-gs input:focus-visible+i{outline:2px solid var(--accent,#3362ab);outline-offset:2px}
+  @media (pointer:coarse){.bx .bx-gunb{height:48px}}
+  @media (max-width:760px){.bx .bx-gunb span{display:none}.bx .bx-gunb{width:48px;padding:0;justify-content:center}}
   /* v329: fornitori fissati nella barra + codici aggiunti a mano */
   .bx .bx-supbar{display:flex;gap:8px;align-items:center;min-width:0}
   .bx .bx-supbar>.bx-sups{flex:1;min-width:0;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;scroll-padding:0 16px}
@@ -645,7 +672,7 @@
         <section class="bx-l">
           <div class="bx-tools">
             ${barHtml()}
-            ${sup === 'libera' ? '' : `<div class="bx-srch">${ic('search')}<input id="bx-q" type="search" enterkeyhint="search" placeholder="Cerca o spara il codice a barre" value="${esc(q)}" autocomplete="off"><button type="button" class="bx-scan" data-bx="scan" aria-label="Leggi il codice a barre con la fotocamera" title="Leggi il codice a barre">${ic('bar')}</button></div><div id="bx-nav"></div>`}
+            ${sup === 'libera' ? '' : `<div class="bx-srow"><div class="bx-srch">${ic('search')}<input id="bx-q" type="search" enterkeyhint="search" placeholder="Cerca o spara il codice a barre" value="${esc(q)}" autocomplete="off"><button type="button" class="bx-scan" data-bx="scan" aria-label="Leggi il codice a barre con la fotocamera" title="Leggi il codice a barre">${ic('bar')}</button></div><button type="button" class="bx-gunb${gun().m === 'cart' ? ' cart' : ''}" data-bx="gun" title="Impostazioni della pistola" aria-label="Impostazioni della pistola">${ic('gear')}<span>${gunLab()}</span></button></div><div id="bx-nav"></div>`}
           </div>
           <div class="bx-scroll" id="bx-scroll">${sup === 'libera' ? freeHtml() : '<div class="bx-empty">Carico il catalogo…</div>'}</div>
         </section>
@@ -868,15 +895,74 @@
     document.addEventListener('keydown', kk, true);
     root.appendChild(o); setTimeout(() => { (ie.value ? ik : ie).focus(); }, 30);
   }
+  /* v330: impostazioni della pistola (per dispositivo, localStorage «cdc_box_gun»)
+     m: 'cart' = Carrello (ogni lettura mette subito i pezzi nella scatola, senza toccare nulla)
+        'conta' = Apri e conta (apre il prodotto e ogni lettura fa +1 sulla taglia; finora era l'unico modo)
+        'vista' = Solo vista (apre il prodotto sul colore e sulla taglia giusti: la quantità la scrivi tu)
+     q: pezzi per ogni lettura in modalità Carrello · snd: suono a ogni lettura */
+  const GUN_KEY = 'cdc_box_gun';
+  const GUN_M = [
+    { k: 'cart', t: 'Carrello', d: 'Spari e il prodotto va subito nella scatola, senza toccare nulla. Ogni lettura aggiunge i pezzi scelti qui sotto.' },
+    { k: 'conta', t: 'Apri e conta', d: 'Si apre il prodotto e ogni lettura fa +1 sulla taglia. Quando spari un altro prodotto, i pezzi vanno nella scatola da soli.' },
+    { k: 'vista', t: 'Solo vista', d: 'Si apre il prodotto sul colore e sulla taglia giusti. Scrivi tu la quantità e premi Aggiungi (o Invio).' }
+  ];
+  function gun() { let g = {}; try { g = JSON.parse(localStorage.getItem(GUN_KEY) || '{}') || {}; } catch (e) { g = {}; } return { m: GUN_M.some(x => x.k === g.m) ? g.m : 'conta', q: Math.min(999, Math.max(1, Math.round(+g.q || 1))), snd: g.snd !== false }; }
+  function setGun(p) { const g = Object.assign(gun(), p); try { localStorage.setItem(GUN_KEY, JSON.stringify(g)); } catch (e) { /* niente */ } return g; }
+  const gunLab = () => (GUN_M.find(x => x.k === gun().m) || GUN_M[1]).t;
+  let AC = null;
+  function beep(ok) {
+    if (!gun().snd) return;
+    try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); const o = AC.createOscillator(), g = AC.createGain(); o.type = 'sine'; o.frequency.value = ok ? 1320 : 260; g.gain.setValueAtTime(0.0001, AC.currentTime); g.gain.exponentialRampToValueAtTime(0.18, AC.currentTime + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, AC.currentTime + (ok ? 0.09 : 0.28)); o.connect(g); g.connect(AC.destination); o.start(); o.stop(AC.currentTime + (ok ? 0.1 : 0.3)); } catch (e) { /* niente */ }
+  }
+  function gunPanel() {
+    if (!root) return; root.querySelectorAll('.bx-pk').forEach(x => x.remove());
+    const g = gun(), o = document.createElement('div'); o.className = 'bx-pk bx-gunp';
+    o.innerHTML = `<div class="bx-pkb" role="dialog" aria-modal="true" aria-label="Impostazioni della pistola">
+      <div class="bx-pkh"><b>Pistola laser</b><span>cosa succede quando spari un codice</span><button type="button" class="bx-b gh bx-ib" data-bx="pkclose" aria-label="Chiudi">${ic('x')}</button></div>
+      <div class="bx-pkl">
+        <div class="bx-gm" role="radiogroup" aria-label="Modalità">${GUN_M.map(x => `<button type="button" role="radio" aria-checked="${g.m === x.k}" class="bx-gmo${g.m === x.k ? ' on' : ''}" data-gm="${x.k}"><i></i><span><b>${x.t}</b><small>${x.d}</small></span></button>`).join('')}</div>
+        <div class="bx-gq"${g.m === 'cart' ? '' : ' hidden'}><span><b>Pezzi per ogni lettura</b><small>Modalità Carrello</small></span><div class="bx-step"><button type="button" data-gq="-1" aria-label="Meno">${MINUS}</button><input type="number" inputmode="numeric" min="1" max="999" value="${g.q}" id="bx-gqi" aria-label="Pezzi per ogni lettura"><button type="button" data-gq="1" aria-label="Più">${PLUS}</button></div></div>
+        <label class="bx-gs"><span><b>Suono a ogni lettura</b><small>Bip acuto se il codice è giusto, basso se non lo trova</small></span><input type="checkbox" id="bx-gsnd"${g.snd ? ' checked' : ''}><i></i></label>
+        <p class="bx-bcn">Le impostazioni valgono su questo dispositivo. Il codice comando «Salva nella scatola» funziona in tutte le modalità.</p>
+      </div></div>`;
+    const qi = o.querySelector('#bx-gqi'), gq = o.querySelector('.bx-gq');
+    const upd = () => { const v = setGun({ q: qi.value }); qi.value = v.q; reGunBtn(); };
+    o.addEventListener('click', e => {
+      if (e.target === o) { o.remove(); return; }
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.gm) { setGun({ m: b.dataset.gm }); o.querySelectorAll('.bx-gmo').forEach(x => { const on = x.dataset.gm === b.dataset.gm; x.classList.toggle('on', on); x.setAttribute('aria-checked', on); }); gq.hidden = b.dataset.gm !== 'cart'; reGunBtn(); e.stopPropagation(); }
+      else if (b.dataset.gq) { qi.value = Math.max(1, Math.min(999, (+qi.value || 1) + +b.dataset.gq)); upd(); e.stopPropagation(); }
+    });
+    qi.addEventListener('input', e => { e.stopPropagation(); }); qi.addEventListener('change', upd);
+    o.querySelector('#bx-gsnd').addEventListener('change', e => { setGun({ snd: e.target.checked }); if (e.target.checked) beep(true); });
+    root.appendChild(o);
+  }
+  function reGunBtn() { const b = root && root.querySelector('.bx-gunb'); if (b) { b.classList.toggle('cart', gun().m === 'cart'); const s = b.querySelector('span'); if (s) s.textContent = gunLab(); } }
+  // modalità Carrello: i pezzi vanno subito nella scatola (niente scheda)
+  function cartAdd(cat, it, col, sz) {
+    if (det && Object.values(qty).some(v => v > 0)) addPending(true);
+    const g = gun(), cc = col[0];
+    addRow({ f: sup, id: it.id, n: it.n, c: colNm(cat, col), cc, img: imgOf(cat, col), s: sz, q: g.q });
+    saveNow(); reSide();
+    if (det && det.id === it.id) { const cs = root.querySelector('#bx-cols'); if (cs) cs.innerHTML = colsHtml(); }
+    const inB = S.items.reduce((a, r) => a + (r.f === sup && r.id === it.id && r.cc === cc && r.s === sz ? r.q : 0), 0);
+    try { navigator.vibrate && navigator.vibrate(15); } catch (e) { /* niente */ }
+    const msg = `+${g.q} · ${it.n} · ${colNm(cat, col)}${sz === 'Pz' ? '' : ' · ' + sz} — nella scatola: ${inB}`;
+    flashMsg(msg, false); beep(true);
+    return { ok: true, msg };
+  }
   function flashMsg(t, bad) { if (!root) return; root.querySelectorAll('.bx-scanok').forEach(x => x.remove()); const el = document.createElement('div'); el.className = 'bx-scanok' + (bad ? ' no' : ''); el.textContent = t; root.appendChild(el); setTimeout(() => el.remove(), 1800); }
   // apre il prodotto del codice: colore e taglia giusti, e la taglia sale di 1 a ogni lettura
-  async function goCode(raw) {
+  // v330: le letture vanno in fila: anche sparando molto in fretta nessuna si perde e l'ordine resta quello
+  let scanQ = Promise.resolve();
+  function goCode(raw) { const p = scanQ.then(() => goCode1(raw)); scanQ = p.catch(() => {}); return p; }
+  async function goCode1(raw) {
     const code = String(raw || '').replace(/\D/g, '');
     if (code.length < 8) return { ok: false, msg: 'Codice non valido' };
     if (code === CMD_SAVE) return cmdSave();
     let hit = xHit(code); // v329: prima i codici aggiunti a mano
     if (!hit) { let m; try { m = await loadBc(); } catch (e) { flashMsg('Codici a barre non disponibili: controlla la connessione', true); return { ok: false, msg: 'Codici non disponibili' }; } hit = m.get(code) || (code.length === 12 ? m.get('0' + code) : null); }
-    if (!hit) { lastUnk = { code, t: Date.now() }; if (det) { bcOpen = true; reBc(); } flashMsg(`Codice ${code} non trovato · apri il prodotto e aggiungilo in «Codici a barre»`, true); try { navigator.vibrate && navigator.vibrate([40, 60, 40]); } catch (e) { /* niente */ } return { ok: false, msg: 'Codice non trovato nei cataloghi' }; }
+    if (!hit) { lastUnk = { code, t: Date.now() }; if (det) { bcOpen = true; reBc(); } beep(false); flashMsg(`Codice ${code} non trovato · apri il prodotto e aggiungilo in «Codici a barre»`, true); try { navigator.vibrate && navigator.vibrate([40, 60, 40]); } catch (e) { /* niente */ } return { ok: false, msg: 'Codice non trovato nei cataloghi' }; }
     const [k, id, cc, sz] = hit;
     if (sup !== k) { det = null; qty = {}; sup = k; useSup(k); grp = ''; q = ''; cl = ''; lim = 30; render(); barToSel(); }
     if (det && !root.querySelector('#bx-ov')) det = null;
@@ -884,20 +970,27 @@
     const it = cat._bxi.find(x => x.id === id);
     if (!it) { flashMsg(`Codice ${code}: articolo non presente nel catalogo`, true); return { ok: false, msg: 'Articolo non nel catalogo' }; }
     const col = it.c.find(x => x[0] === cc);
+    const GM = gun().m; // v330: modalità della pistola
+    if (GM === 'cart' && col && sizesOf(it, col).includes(sz)) return cartAdd(cat, it, col, sz);
     let moved = 0;
     if (det && (det.id !== id || (col && dCol !== cc))) moved = addPending(true);
     if (!det || det.id !== id) { closeDet(true); openDet(id); }
     if (col && dCol !== cc) setCol(cc);
     const sizes = sizesOf(it, curCol()), szOk = col && sizes.includes(sz);
     if (szOk) {
-      qty[sz] = (qty[sz] || 0) + 1;
       const cell = [...root.querySelectorAll('#bx-mx .bx-mc')].find(c => c.querySelector('[data-bxsi]') && c.querySelector('[data-bxsi]').dataset.bxsi === sz);
-      if (cell) { cell.querySelector('input').value = qty[sz]; cell.classList.add('has'); cell.classList.remove('hit'); void cell.offsetWidth; cell.classList.add('hit'); try { cell.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (e) { /* niente */ } }
+      if (GM === 'vista') {
+        // solo vista: la casella giusta si illumina e il cursore è già lì per scrivere la quantità
+        if (cell) { const inp = cell.querySelector('input'); cell.classList.remove('hit'); void cell.offsetWidth; cell.classList.add('hit'); try { cell.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (e) { /* niente */ } setTimeout(() => { try { inp.focus({ preventScroll: true }); inp.select(); } catch (e) { /* niente */ } }, 60); }
+      } else {
+        qty[sz] = (qty[sz] || 0) + 1;
+        if (cell) { cell.querySelector('input').value = qty[sz]; cell.classList.add('has'); cell.classList.remove('hit'); void cell.offsetWidth; cell.classList.add('hit'); try { cell.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (e) { /* niente */ } }
+      }
       updDetSum();
     }
     try { navigator.vibrate && navigator.vibrate(15); } catch (e) { /* niente */ }
-    const msg = `${it.n} · ${col ? colNm(cat, col) : 'colore non nel catalogo'}${szOk ? (sz === 'Pz' ? '' : ' · ' + sz) + ' (' + qty[sz] + (sz === 'Pz' ? ' pz' : '') + ')' : sz ? ' · taglia ' + sz + ' non nel catalogo' : ''}`;
-    flashMsg(moved ? `${moved} ${moved === 1 ? 'pezzo messo' : 'pezzi messi'} nella scatola · ${msg}` : msg, false);
+    const msg = `${it.n} · ${col ? colNm(cat, col) : 'colore non nel catalogo'}${szOk ? (sz === 'Pz' ? '' : ' · ' + sz) + (GM === 'vista' ? ' · scrivi la quantità' : ' (' + qty[sz] + (sz === 'Pz' ? ' pz' : '') + ')') : sz ? ' · taglia ' + sz + ' non nel catalogo' : ''}`;
+    flashMsg(moved ? `${moved} ${moved === 1 ? 'pezzo messo' : 'pezzi messi'} nella scatola · ${msg}` : msg, !szOk && GM === 'cart'); beep(true);
     return { ok: true, msg };
   }
   // v313: codice comando «Salva nella scatola e cerca il prossimo» (EAN-13 riservato, nessun prodotto lo usa)
@@ -917,12 +1010,14 @@
   const kb = { s: '', t0: 0, last: 0, el: null, val: null };
   function onScanKey(e) {
     if (!root || root.querySelector('.bx-ask') || e.ctrlKey || e.metaKey || e.altKey) return;
-    const now = performance.now();
+    const now = e.timeStamp || performance.now(); // v330: ora del tasto, non di quando lo elaboriamo (a computer occupato le letture non si perdono)
     if (e.key && e.key.length === 1 && e.key >= '0' && e.key <= '9') {
-      if (now - kb.last > 80) { kb.s = ''; kb.t0 = now; kb.el = document.activeElement; kb.val = kb.el && 'value' in kb.el ? kb.el.value : null; }
+      if (now - kb.last > (document.activeElement && root.contains(document.activeElement) && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName) ? 80 : 400)) { kb.s = ''; kb.t0 = now; kb.el = document.activeElement; kb.val = kb.el && 'value' in kb.el ? kb.el.value : null; }
       kb.s += e.key; kb.last = now; return;
     }
-    if (e.key === 'Enter' && kb.s.length >= 8 && now - kb.last < 120 && (kb.last - kb.t0) / Math.max(1, kb.s.length - 1) < 45) {
+    // fuori dai campi della sezione (nessun campo attivo) cifre + Invio sono sempre un codice, anche se arrivano meno in fretta
+    const free = !kb.el || !root.contains(kb.el) || !(kb.el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(kb.el.tagName));
+    if (e.key === 'Enter' && kb.s.length >= 8 && kb.s.length <= 14 && now - kb.last < (free ? 600 : 120) && (free || (kb.last - kb.t0) / Math.max(1, kb.s.length - 1) < 45)) {
       e.preventDefault(); e.stopImmediatePropagation();
       const code = kb.s; kb.s = '';
       const el = kb.el; if (el && kb.val != null && el.value !== kb.val && root.contains(el)) { el.value = kb.val; if (el.id !== 'bx-q') el.dispatchEvent(new Event('input', { bubbles: true })); }
@@ -1371,6 +1466,7 @@
       case 'notedel': ask('Eliminare la nota?', '', 'Elimina', true).then(ok => { if (!ok) return; S.notes.splice(noteEd, 1); noteEd = null; noteDr = null; saveNow(); reSide(); }); break;
       case 'scan': scanCamera(); break;
       case 'sups': supPicker(); break;
+      case 'gun': gunPanel(); break;
       case 'bctog': bcOpen = !bcOpen; reBc(); break;
       case 'pkclose': root.querySelectorAll('.bx-pk').forEach(x => x.remove()); break;
       case 'groups': grp = ''; q = ''; cl = ''; { const qi = root.querySelector('#bx-q'); if (qi) qi.value = ''; } list(); break;
@@ -1441,6 +1537,9 @@
   function onKey(e) {
     if (!root) return;
     if (root.querySelector('.bx-ask')) return;
+    if (e.key === 'Escape' && root.querySelector('.bx-pk')) { root.querySelectorAll('.bx-pk').forEach(x => x.remove()); return; }
+    // v330: Invio sulla quantità di una taglia = aggiungi alla scatola (comodo in «Solo vista»)
+    if (e.key === 'Enter' && det && e.target.dataset && e.target.dataset.bxsi != null) { e.preventDefault(); const s = e.target.dataset.bxsi, v = Math.max(0, Math.round(+e.target.value || 0)); if (v) qty[s] = v; if (selN() > 0) { addPending(); const qi = root.querySelector('#bx-q'); if (qi && gun().m === 'vista') setTimeout(() => { try { qi.focus({ preventScroll: true }); } catch (x) { /* niente */ } }, 30); } return; }
     if (e.key === 'Escape') { if (det) closeDet(); else if (mob) { mob = false; root.classList.remove('mob'); } else close(); return; }
     const t = e.target;
     if (e.key === 'Enter' && t.id === 'bx-q') { const v = t.value.trim(); if (/^\d{8,14}$/.test(v)) { e.preventDefault(); t.value = ''; q = ''; goCode(v); return; } t.blur(); return; }
@@ -1455,6 +1554,7 @@
   function openBox(ctx) {
     if (root) return;
     C = ctx && typeof ctx === 'object' ? ctx : {};
+    try { if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur(); } catch (e) { /* niente */ } // v330: la pistola non scrive nei campi del gestionale sotto
     try { const L = C.sups ? C.sups() : null; if (Array.isArray(L) && L.length) SUP = [...L.filter(s => s && s.k && s.file && s.k !== 'libera'), SUP0[2]]; else SUP = SUP0.slice(); } catch (e) { SUP = SUP0.slice(); }
     if (!SUP.some(s => s.k === sup)) sup = 'jrc';
     if (!document.getElementById('bx-css')) { const st = document.createElement('style'); st.id = 'bx-css'; st.textContent = BXCSS; document.head.appendChild(st); }
@@ -1470,6 +1570,7 @@
     root.addEventListener('focusin', e => { const t = e.target; if (t.tagName === 'INPUT' && t.type === 'number') setTimeout(() => { try { t.select(); } catch (x) { /* niente */ } }, 0); });
     root.addEventListener('click', onClick); root.addEventListener('input', onInput); root.addEventListener('change', onChange); root.addEventListener('submit', onSubmit);
     document.addEventListener('keydown', onScanKey, true);
+    document.addEventListener('focusin', onFocusOut, true);
     document.addEventListener('keydown', onKey);
     window.addEventListener('pagehide', () => { saveNow(); draftFlush(); }); document.addEventListener('visibilitychange', () => { saveNow(); if (document.hidden) draftFlush(); });
     document.documentElement.style.overflow = 'hidden';
@@ -1478,12 +1579,16 @@
     setTimeout(() => pins().slice(0, 4).forEach(k => loadCat(k).catch(() => {})), 600);
     setTimeout(() => loadBc().catch(() => {}), 900);
   }
+  // v330: i campi del gestionale sotto la sezione non prendono il cursore (la pistola scriverebbe lì)
+  function onFocusOut(e) { if (root && e.target && e.target !== document.body && !root.contains(e.target) && !e.target.closest('.scan, #scan, [class*="scan"]')) { try { e.target.blur(); } catch (x) { /* niente */ } } }
   function close() {
     if (!root) return;
     saveNow(); draftFlush();
     document.removeEventListener('keydown', onScanKey, true);
     document.removeEventListener('keydown', onKey);
+    document.removeEventListener('focusin', onFocusOut, true);
     root.remove(); root = null; det = null; document.documentElement.style.overflow = '';
+    try { C.onClose && C.onClose(); } catch (e) { /* niente */ }
   }
   window.CDC_BOX = { open: openBox, close, pdf: box => loadPdf().then(() => pdfSheet(box)), bc: () => loadBc().then(m => [...m.entries()]) };
 })();

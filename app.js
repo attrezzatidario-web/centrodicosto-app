@@ -226,9 +226,11 @@
     if (isDip()) { const no = ops.filter(o => secPerm(opSec(o)) !== 'w'); if (no.length) { ops = ops.filter(o => !no.includes(o)); toast(ops.length ? 'Alcune modifiche non sono permesse dal tuo accesso e non sono state salvate' : 'Il tuo accesso non permette di modificare questi dati'); if (!ops.length) return; } }
     applyMany(ops);
     if (!isLocal()) queue.push(...ops);
-    save(); render(); flush();
+    // v330: con le Scatole inventario aperte la pagina sotto non si ridisegna a ogni salvataggio (era lento e rubava il cursore alla pistola): si aggiorna alla chiusura
+    save(); if (document.querySelector('.bx')) boxRenderPend = true; else render(); flush();
   }
-  const setConfig = (chiave, value) => write([{ action: 'upsert', sheet: 'Config', row: { chiave, valore: JSON.stringify(value) } }]);
+  let boxRenderPend = false;
+  const setConfig =(chiave, value) => write([{ action: 'upsert', sheet: 'Config', row: { chiave, valore: JSON.stringify(value) } }]);
 
   // accesso con email e password: lo script rilascia un token di sessione (la password non viene mai salvata)
   let tok = LS.get('cdc_tok', '');
@@ -6811,7 +6813,7 @@
   const loadLib = src => new Promise((res, rej) => { if (document.querySelector(`script[data-lib="${src}"]`)) return res(); const s = document.createElement('script'); s.src = src; s.dataset.lib = src; s.onload = res; s.onerror = () => rej(new Error('Libreria PDF non caricata')); document.head.appendChild(s); });
   // v304: Preventivi › «Scatole inventario» (scatole.js): JRC, Payper e Linea libera, foglio A4 per la scatola.
   // Usa i cataloghi già caricati dei Preventivi (pvLoad) e le stesse categorie (PV_GROUPS)
-  document.addEventListener('click', async e => { if (!e.target.closest || !e.target.closest('#pv-box')) return; try { await loadLib('scatole.js?v=329'); window.CDC_BOX.open({ load: s => pvLoad(s), hex: pvHex, img: pvImg, groups: () => PV_GROUPS, sups: () => pvGSups().filter(k => k !== 'mag' && k !== 'srv').map(k => ({ k, n: PV_SUP[k].n, file: PV_SUP[k].file, logo: 'logo-' + k + '.svg' })), groupOf: pvGroupOf, cover: pvCover,
+  document.addEventListener('click', async e => { if (!e.target.closest || !e.target.closest('#pv-box')) return; try { await loadLib('scatole.js?v=330'); window.CDC_BOX.open({ onClose: () => { if (boxRenderPend) { boxRenderPend = false; render(); } }, load: s => pvLoad(s), hex: pvHex, img: pvImg, groups: () => PV_GROUPS, sups: () => pvGSups().filter(k => k !== 'mag' && k !== 'srv').map(k => ({ k, n: PV_SUP[k].n, file: PV_SUP[k].file, logo: 'logo-' + k + '.svg' })), groupOf: pvGroupOf, cover: pvCover,
       // v308: scatole nel database (Config «box:…»), visibili da tutti i profili; permesso = Preventivi
       cfg: () => db.config || {}, write: ops => write(ops), canWrite: () => (isOwnerU() || +((String(db.v || '').match(/cdc-5\.(\d+)/) || [])[1] || 0) >= 48) && !(me && me.ruolo === 'lettura') && secPerm('preventivi') === 'w', // v327: i dipendenti con Preventivi «Modifica» salvano nel gestionale da Code.gs cdc-5.48 («box:» in cfgSec)
       uid: (() => { const s0 = String((me && (me.email || me.dip)) || 'locale').toLowerCase(); let h = 5381; for (let i = 0; i < s0.length; i++) h = ((h << 5) + h + s0.charCodeAt(i)) >>> 0; return h.toString(36); })(),
@@ -8571,7 +8573,7 @@
   const gunK = { s: '', t0: 0, last: 0, el: null, val: null };
   document.addEventListener('keydown', e => {
     if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector('.bx') || !$('#sheet').hidden) return;
-    const now = performance.now();
+    const now = e.timeStamp || performance.now(); // v330: ora del tasto (a computer occupato le letture non si perdono)
     if (e.key && e.key.length === 1 && e.key >= '0' && e.key <= '9') {
       if (now - gunK.last > 80) { gunK.s = ''; gunK.t0 = now; gunK.el = document.activeElement; gunK.val = gunK.el && 'value' in gunK.el ? gunK.el.value : null; if (view === 'preventivi' || view === 'magazzino') supBcWarm(); }
       gunK.s += e.key; gunK.last = now; return;
