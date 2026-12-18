@@ -6813,7 +6813,7 @@
   const loadLib = src => new Promise((res, rej) => { if (document.querySelector(`script[data-lib="${src}"]`)) return res(); const s = document.createElement('script'); s.src = src; s.dataset.lib = src; s.onload = res; s.onerror = () => rej(new Error('Libreria PDF non caricata')); document.head.appendChild(s); });
   // v304: Preventivi › «Scatole inventario» (scatole.js): JRC, Payper e Linea libera, foglio A4 per la scatola.
   // Usa i cataloghi già caricati dei Preventivi (pvLoad) e le stesse categorie (PV_GROUPS)
-  document.addEventListener('click', async e => { if (!e.target.closest || !e.target.closest('#pv-box')) return; try { await loadLib('scatole.js?v=330'); window.CDC_BOX.open({ onClose: () => { if (boxRenderPend) { boxRenderPend = false; render(); } }, load: s => pvLoad(s), hex: pvHex, img: pvImg, groups: () => PV_GROUPS, sups: () => pvGSups().filter(k => k !== 'mag' && k !== 'srv').map(k => ({ k, n: PV_SUP[k].n, file: PV_SUP[k].file, logo: 'logo-' + k + '.svg' })), groupOf: pvGroupOf, cover: pvCover,
+  document.addEventListener('click', async e => { if (!e.target.closest || !e.target.closest('#pv-box')) return; try { await loadLib('scatole.js?v=331'); window.CDC_BOX.open({ bcLoad: supBcLoad, onClose: () => { if (boxRenderPend) { boxRenderPend = false; render(); } }, load: s => pvLoad(s), hex: pvHex, img: pvImg, groups: () => PV_GROUPS, sups: () => pvGSups().filter(k => k !== 'mag' && k !== 'srv').map(k => ({ k, n: PV_SUP[k].n, file: PV_SUP[k].file, logo: 'logo-' + k + '.svg' })), groupOf: pvGroupOf, cover: pvCover,
       // v308: scatole nel database (Config «box:…»), visibili da tutti i profili; permesso = Preventivi
       cfg: () => db.config || {}, write: ops => write(ops), canWrite: () => (isOwnerU() || +((String(db.v || '').match(/cdc-5\.(\d+)/) || [])[1] || 0) >= 48) && !(me && me.ruolo === 'lettura') && secPerm('preventivi') === 'w', // v327: i dipendenti con Preventivi «Modifica» salvano nel gestionale da Code.gs cdc-5.48 («box:» in cfgSec)
       uid: (() => { const s0 = String((me && (me.email || me.dip)) || 'locale').toLowerCase(); let h = 5381; for (let i = 0; i < s0.length; i++) h = ((h << 5) + h + s0.charCodeAt(i)) >>> 0; return h.toString(36); })(),
@@ -8527,11 +8527,9 @@
   let supBcM = null, supBcP = null;
   function supBcLoad() {
     if (supBcM) return Promise.resolve(supBcM);
-    if (!supBcP) supBcP = Promise.all(Object.entries(SUP_BC).map(([k, f]) => fetch(f).then(r => r.ok ? r.json() : null).then(j => [k, j]).catch(() => [k, null]))).then(L => {
-      const m = new Map();
-      L.forEach(([k, j]) => { if (!j || !j.d) return; Object.entries(j.d).forEach(([id, cs]) => Object.entries(cs).forEach(([cc, str]) => String(str).split(String(str).indexOf('|') >= 0 ? '|' : ',').forEach(x => { const i = x.lastIndexOf(':'); if (i < 0) return; const c = x.slice(i + 1); m.set(c[0] === '=' ? c.slice(1) : (j.pre || '') + c, [k, id, cc, x.slice(0, i)]); }))); });
-      return supBcM = m;
-    }).catch(e => { supBcP = null; throw e; });
+    // v330: ogni file si aggiunge appena arriva (tanti pezzi piccoli invece di un blocco unico che fermava lo schermo);
+    // la stessa tabella serve anche alle Scatole inventario (ctx.bcLoad), così i codici si scaricano e si leggono una volta sola
+    if (!supBcP) { const m = new Map(); supBcP = Promise.all(Object.entries(SUP_BC).map(([k, f]) => fetch(f).then(r => r.ok ? r.json() : null).then(j => { if (!j || !j.d) return; Object.entries(j.d).forEach(([id, cs]) => Object.entries(cs).forEach(([cc, str]) => String(str).split(String(str).indexOf('|') >= 0 ? '|' : ',').forEach(x => { const i = x.lastIndexOf(':'); if (i < 0) return; const c = x.slice(i + 1); m.set(c[0] === '=' ? c.slice(1) : (j.pre || '') + c, [k, id, cc, x.slice(0, i)]); }))); }).catch(() => {}))).then(() => (supBcM = m)).catch(e => { supBcP = null; throw e; }); }
     return supBcP;
   }
   // v329: codici aggiunti a mano dalle Scatole (Config «bcx:<fornitore>|<articolo>|<colore>|<taglia>» = { e, k }): valgono per primi

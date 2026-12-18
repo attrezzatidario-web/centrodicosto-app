@@ -1,4 +1,4 @@
-/* Scatole inventario (v330): prodotti JRC, Payper e Linea libera (a mano) → foglio A4 orizzontale da attaccare sulla scatola.
+/* Scatole inventario (v331): prodotti JRC, Payper e Linea libera (a mano) → foglio A4 orizzontale da attaccare sulla scatola.
    Catalogo diviso per categorie come nei Preventivi. Stato salvato sul dispositivo (localStorage «cdc_box»).
    Apertura: window.CDC_BOX.open(ctx) dal pulsante in Preventivi; ctx (facoltativo) = { load(sup), hex(nome colore), groups(), groupOf(classe), cover(articolo) } da app.js,
    così il catalogo già caricato nei Preventivi non si scarica di nuovo. */
@@ -92,7 +92,8 @@
   }
   let saveT = 0;
   function save() { clearTimeout(saveT); saveT = setTimeout(saveNow, 250); }
-  function saveNow() { clearTimeout(saveT); try { S.dbT = Date.now(); localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* spazio pieno o navigazione privata */ } draftDb(); }
+  // v330: con il database le scatole stampate stanno già nel gestionale: sul dispositivo non si riscrivono a ogni modifica (salvataggio più leggero)
+  function saveNow() { clearTimeout(saveT); try { S.dbT = Date.now(); localStorage.setItem(KEY, JSON.stringify(DB() && canW() ? Object.assign({}, S, { hist: [] }) : S)); } catch (e) { /* spazio pieno o navigazione privata */ } draftDb(); }
 
   /* ---- database del gestionale (Config): le scatole si vedono da tutti i profili e dispositivi ----
      «box:<n>» = scatola stampata { n, t, items, by, u }; «box:w:<utente>» = scatola in preparazione di quel profilo;
@@ -122,7 +123,7 @@
       const v = { n: S.n, mode: S.mode, ti: S.ti, tid: S.tid, items: slim(S.items), notes: S.notes || [], edit: S.edit ? { n: S.edit.n, t: S.edit.t, ti: S.edit.ti, back: S.edit.back ? { n: S.edit.back.n, mode: S.edit.back.mode, ti: S.edit.back.ti, tid: S.edit.back.tid, items: slim(S.edit.back.items), notes: S.edit.back.notes || [] } : null } : null, by: C.who || '' };
       const js = JSON.stringify(v); if (js === draftLast) return; draftLast = js;
       v.t = Date.now(); dbPut(wKey(), v);
-    }, 1200);
+    }, 4000); // v330: si scrive nel gestionale dopo 4 s di pausa (mentre si spara non si ferma nulla)
   }
   function draftFlush() { if (draftT) { clearTimeout(draftT); draftT = 0; draftLast = ''; const v = { n: S.n, mode: S.mode, ti: S.ti, tid: S.tid, items: slim(S.items), notes: S.notes || [], edit: S.edit || null, by: C.who || '', t: Date.now() }; if (canW()) dbPut(wKey(), v); } }
   // all'apertura: scatola in preparazione dal database (se più recente), e caricamento delle scatole che erano solo su questo dispositivo
@@ -161,7 +162,9 @@
   const imgOf = (cat, c) => C.img ? (C.img(cat, c) || '') : c && c[4] && !/^(cimg:|data:)/.test(c[4]) ? (/^https?:/.test(c[4]) ? c[4] : (cat.imgPre || '') + c[4] + (cat.imgSuf || '')) : '';
   // foto con riquadro «in caricamento» e dissolvenza; se manca, simbolo della scatola
   const PH = `<svg class="bx-phi" viewBox="0 0 24 24" aria-hidden="true">${IC.box}</svg>`;
-  const pic = (src, cls, pri) => `<span class="bx-pic ${cls || ''}">${src && /^cimg:/.test(src) ? `<img data-csrc="${esc(src)}:${cls === 'big' ? 'f' : 't'}" alt="">` : src ? `<img src="${esc(src)}" alt="" decoding="async" referrerpolicy="no-referrer"${pri ? ' fetchpriority="high"' : ' loading="lazy"'}>` : PH}</span>`;
+  // v330: le foto già comparse una volta si mostrano subito (niente dissolvenza a ogni ridisegno della scatola o delle categorie)
+  const SEEN = new Set();
+  const pic = (src, cls, pri) => { const ck = src && /^cimg:/.test(src) ? `${src}:${cls === 'big' ? 'f' : 't'}` : src, ok = ck && SEEN.has(ck) ? ' class="ok"' : ''; return `<span class="bx-pic ${cls || ''}">${src && /^cimg:/.test(src) ? `<img data-csrc="${esc(ck)}"${ok} alt="">` : src ? `<img src="${esc(src)}"${ok} alt="" decoding="async" referrerpolicy="no-referrer"${pri ? ' fetchpriority="high"' : ' loading="lazy"'}>` : PH}</span>`; };
 
   const rowKey = r => [r.f, r.id || '', norm(r.n), norm(r.c), norm(r.s)].join('|');
   function addRow(r) {
@@ -422,7 +425,7 @@
   @media (hover:hover){.bx-scan:hover{background:#e9e9e6}}
   @media (pointer:coarse){.bx-scan{width:42px;height:40px}}
   @keyframes bxhit{0%{box-shadow:0 0 0 0 rgba(51,98,171,.55)}100%{box-shadow:0 0 0 12px rgba(51,98,171,0)}}
-  .bx .bx-mc.hit{animation:bxhit .7s ease-out 2}
+  .bx .bx-mc.hit,.bx .bx-szc.hit{animation:bxhit .7s ease-out 2}
   .bx-scanok{position:fixed;left:50%;top:calc(76px + env(safe-area-inset-top));transform:translateX(-50%);z-index:50;background:#16a34a;color:#fff;padding:11px 18px;border-radius:11px;font-size:14px;font-weight:600;box-shadow:0 8px 24px rgba(0,0,0,.18);animation:bxf .15s;pointer-events:none;max-width:92vw;text-align:center}
   .bx-scanok.no{background:var(--danger,#e22726)}
   /* v315: note della scatola */
@@ -801,6 +804,8 @@
   let BCM = null, bcLoading = null;
   function loadBc() {
     if (BCM) return Promise.resolve(BCM);
+    // v330: dentro il gestionale si usa la stessa tabella dei codici di app.js (scaricata e letta una volta sola)
+    if (!bcLoading && C.bcLoad) bcLoading = Promise.resolve().then(() => C.bcLoad()).then(m => { if (!m || !m.size) throw new Error('vuota'); BCM = m; REV = null; REVR = false; return m; }).catch(e => { bcLoading = null; throw e; });
     if (!bcLoading) bcLoading = Promise.all(Object.entries(BC_FILES).map(([k, f]) => fetch(f).then(r => r.ok ? r.json() : null).then(j => [k, j]).catch(() => [k, null]))).then(L => {
       const m = new Map();
       L.forEach(([k, j]) => { if (!j || !j.d) return; Object.entries(j.d).forEach(([id, cs]) => Object.entries(cs).forEach(([cc, str]) => String(str).split(String(str).indexOf('|') >= 0 ? '|' : ',').forEach(x => { const i = x.lastIndexOf(':'); if (i < 0) return; const sz = x.slice(0, i), c = x.slice(i + 1); m.set(c[0] === '=' ? c.slice(1) : (j.pre || '') + c, [k, id, cc, sz]); }))); });
@@ -824,9 +829,20 @@
   const xHit = code => { const x = xAll().find(r => r.e && (r.e === code || (code.length === 12 && r.e === '0' + code))); return x ? [x.k, x.id, x.cc, x.sz] : null; };
   const xOf = (k, id, cc, sz) => { const v = cfgAll()[xKey(k, id, cc, sz)]; return v && typeof v === 'object' ? v : null; };
   let REV = null; // codici dei listini per variante: «fornitore|articolo|colore|taglia» → [codici]
+  // v331: l'elenco inverso si costruisce a pezzi nei momenti liberi (prima ~150 ms tutti insieme all'apertura di un prodotto)
+  let REVP = null, REVR = false;
+  function revBuild() {
+    if (REVR || REVP || !BCM) return REVP;
+    const R = new Map(), it = BCM.entries(), idle = window.requestIdleCallback || (f => setTimeout(() => f({ timeRemaining: () => 8 }), 16));
+    REVP = new Promise(res => {
+      const step = dl => { let n = 0; for (;;) { const x = it.next(); if (x.done) { REV = R; REVR = true; REVP = null; res(R); return; } const kk = x.value[1].join('|'), a = R.get(kk); if (a) a.push(x.value[0]); else R.set(kk, [x.value[0]]); if (++n % 500 === 0 && dl.timeRemaining() < 2) break; } idle(step); };
+      idle(step);
+    });
+    return REVP;
+  }
   function revOf(k, id, cc, sz) {
     if (!BCM) return [];
-    if (!REV) { REV = new Map(); BCM.forEach((v, code) => { const kk = v.join('|'), a = REV.get(kk); if (a) a.push(code); else REV.set(kk, [code]); }); }
+    if (!REVR) { const p = revBuild(); if (p && !revOf.w) { revOf.w = 1; p.then(() => { revOf.w = 0; reBc(); }); } return []; }
     return REV.get([k, id, cc, sz].join('|')) || [];
   }
   let lastUnk = null; // ultimo codice letto e non trovato: si propone quando si apre un prodotto
@@ -843,12 +859,12 @@
       const codes = [...off.map(e => `<span class="o" title="Dal listino del fornitore">${esc(e)}</span>`), x && x.e && !off.includes(x.e) ? `<span class="m" title="Aggiunto a mano">${esc(x.e)}</span>` : ''].filter(Boolean).join('');
       return `<div class="bx-bcr">${one ? '' : `<b class="bsz">${esc(s)}</b>`}<div class="bcd">${codes || '<span class="no">Nessun codice a barre</span>'}${x && x.k ? `<small>Cod. fornitore <b>${esc(x.k)}</b></small>` : ''}</div><button type="button" class="bx-b" data-bxbc="${esc(s)}">${x ? ic('pen') + 'Modifica' : ic('plus') + 'Aggiungi'}</button></div>`;
     }).join('');
-    return `${u ? `<div class="bx-bcu">${ic('bar')}<span>Codice letto e non trovato: <b>${esc(u)}</b><br>Tocca «Aggiungi»${one ? '' : ' sulla taglia giusta'} per associarlo a questo prodotto.</span></div>` : ''}${BCM ? '' : '<div class="bx-bcw">Carico i codici dei listini…</div>'}${rows}<p class="bx-bcn">I codici aggiunti valgono per tutti i profili e in tutto il gestionale: Preventivi, Magazzino, DDT e Scatole.</p>`;
+    return `${u ? `<div class="bx-bcu">${ic('bar')}<span>Codice letto e non trovato: <b>${esc(u)}</b><br>Tocca «Aggiungi»${one ? '' : ' sulla taglia giusta'} per associarlo a questo prodotto.</span></div>` : ''}${BCM && REVR ? '' : '<div class="bx-bcw">Carico i codici dei listini…</div>'}${rows}<p class="bx-bcn">I codici aggiunti valgono per tutti i profili e in tutto il gestionale: Preventivi, Magazzino, DDT e Scatole.</p>`;
   }
   function reBc() {
     if (!det || !root) return;
     const c = curCol(), szs = sizesOf(det, c), n = szs.filter(s => revOf(sup, det.id, c[0], s).length || (xOf(sup, det.id, c[0], s) || {}).e).length;
-    const em = root.querySelector('#bx-bcc'); if (em) { em.textContent = BCM ? (szs.length === 1 ? (n ? 'presente' : 'manca') : `${n} su ${szs.length}`) : ''; em.className = BCM && n < szs.length ? 'mi' : ''; }
+    const em = root.querySelector('#bx-bcc'); if (em) { em.textContent = BCM && REVR ? (szs.length === 1 ? (n ? 'presente' : 'manca') : `${n} su ${szs.length}`) : ''; em.className = BCM && REVR && n < szs.length ? 'mi' : ''; }
     const l = root.querySelector('#bx-bcl'); if (l) { l.hidden = !bcOpen; l.innerHTML = bcOpen ? bcRows() : ''; }
     const t = root.querySelector('.bx-bct'); if (t) { t.classList.toggle('on', bcOpen); t.setAttribute('aria-expanded', bcOpen); }
   }
@@ -941,9 +957,11 @@
   // modalità Carrello: i pezzi vanno subito nella scatola (niente scheda)
   function cartAdd(cat, it, col, sz) {
     if (det && Object.values(qty).some(v => v > 0)) addPending(true);
-    const g = gun(), cc = col[0];
-    addRow({ f: sup, id: it.id, n: it.n, c: colNm(cat, col), cc, img: imgOf(cat, col), s: sz, q: g.q });
-    saveNow(); reSide();
+    const g = gun(), cc = col[0], row = { f: sup, id: it.id, n: it.n, c: colNm(cat, col), cc, img: imgOf(cat, col), s: sz, q: g.q }, key = rowKey(row);
+    const ex = S.items.find(x => rowKey(x) === key), inp = ex && root.querySelector(`[data-bxri="${CSS.escape(key)}"]`);
+    // v331: riga già nella scatola → cambiano solo i numeri (niente ridisegno dell'elenco), e la riga si illumina
+    if (ex && inp) { setRowQ(key, ex.q + g.q); const rr = inp.closest('.bx-szc') || inp; rr.classList.remove('hit'); void rr.offsetWidth; rr.classList.add('hit'); try { rr.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (e) { /* niente */ } }
+    else { addRow(row); save(); reSide(); }
     if (det && det.id === it.id) { const cs = root.querySelector('#bx-cols'); if (cs) cs.innerHTML = colsHtml(); }
     const inB = S.items.reduce((a, r) => a + (r.f === sup && r.id === it.id && r.cc === cc && r.s === sz ? r.q : 0), 0);
     try { navigator.vibrate && navigator.vibrate(15); } catch (e) { /* niente */ }
@@ -1565,7 +1583,7 @@
     root = document.createElement('div'); root.setAttribute('aria-label', 'Scatole inventario');
     document.body.appendChild(root);
     // foto: dissolvenza quando arriva, simbolo se non si carica
-    root.addEventListener('load', e => { const t = e.target; if (t.tagName === 'IMG') t.classList.add('ok'); }, true);
+    root.addEventListener('load', e => { const t = e.target; if (t.tagName === 'IMG') { t.classList.add('ok'); SEEN.add(t.dataset.csrc || t.getAttribute('src')); } }, true);
     root.addEventListener('error', e => { const t = e.target; if (t.tagName === 'IMG' && t.parentNode) { t.parentNode.innerHTML = PH; } }, true);
     root.addEventListener('focusin', e => { const t = e.target; if (t.tagName === 'INPUT' && t.type === 'number') setTimeout(() => { try { t.select(); } catch (x) { /* niente */ } }, 0); });
     root.addEventListener('click', onClick); root.addEventListener('input', onInput); root.addEventListener('change', onChange); root.addEventListener('submit', onSubmit);
@@ -1577,7 +1595,7 @@
     render();
     // catalogo dell'altro fornitore in sottofondo: cambiando fornitore è già pronto
     setTimeout(() => pins().slice(0, 4).forEach(k => loadCat(k).catch(() => {})), 600);
-    setTimeout(() => loadBc().catch(() => {}), 900);
+    setTimeout(() => loadBc().then(() => revBuild()).catch(() => {}), 900); // v331: codici pronti e elenco inverso preparato nei momenti liberi
   }
   // v330: i campi del gestionale sotto la sezione non prendono il cursore (la pistola scriverebbe lì)
   function onFocusOut(e) { if (root && e.target && e.target !== document.body && !root.contains(e.target) && !e.target.closest('.scan, #scan, [class*="scan"]')) { try { e.target.blur(); } catch (x) { /* niente */ } } }
