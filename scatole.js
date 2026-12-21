@@ -1,4 +1,4 @@
-/* Scatole inventario (v336): prodotti JRC, Payper e Linea libera (a mano) → foglio A4 orizzontale da attaccare sulla scatola.
+/* Inventario a carrelli (v337): prodotti JRC, Payper e Linea libera (a mano) → foglio A4 orizzontale da attaccare sulla scatola.
    Catalogo diviso per categorie come nei Preventivi. Stato salvato sul dispositivo (localStorage «cdc_box»).
    Apertura: window.CDC_BOX.open(ctx) dal pulsante in Preventivi; ctx (facoltativo) = { load(sup), hex(nome colore), groups(), groupOf(classe), cover(articolo) } da app.js,
    così il catalogo già caricato nei Preventivi non si scarica di nuovo. */
@@ -43,20 +43,28 @@
     search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>', print: '<path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M6 14h12v7H6z"/>',
     x: '<path d="M6 6l12 12M18 6L6 18"/>', hist: '<path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/><path d="M12 7v5l3 2"/>', pen: '<path d="M4 20h4L20 8l-4-4L4 16z"/>',
     bar: '<path d="M4 6v12M7 6v12M10 6v12M14 6v12M17 6v12M20 6v12" stroke-width="1.6"/>', plus: '<path d="M12 5v14M5 12h14"/>', trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>', chev: '<path d="M9 6l6 6-6 6"/>', grid: '<rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>',
+    cart: '<path d="M3 4h2.2l2.1 10.2a1.6 1.6 0 0 0 1.6 1.3h7.9a1.6 1.6 0 0 0 1.6-1.2L20 8H6.2"/><circle cx="9.5" cy="19.5" r="1.3"/><circle cx="17" cy="19.5" r="1.3"/>',
     pin: '<path d="M9 3.5h6l-1 6 3.2 3.5H6.8L10 9.5z"/><path d="M12 13v7.5"/>', gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/>', check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>', cam: '<path d="M4 8h3l2-2.5h6L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>'
   };
   const MINUS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg>', PLUS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg>', BIN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></svg>';
   const ic = (k, c) => `<svg class="${c || 'bx-i'}" viewBox="0 0 24 24" aria-hidden="true">${IC[k]}</svg>`;
   const KEY = 'cdc_box';
-  /* v326: scatola con TITOLO al posto del numero (S.mode = 'tit', S.ti = titolo, S.tid = id «t…» della scatola).
-     Le scatole con titolo hanno n = «t…» (chiave «box:t…»): non usano e non spostano la numerazione. */
-  const titled = () => S.mode === 'tit';
-  const newTid = () => 't' + Date.now().toString(36);
-  const curId = () => (titled() ? (S.tid || (S.tid = newTid())) : S.n);
-  const cName = () => (titled() ? `«${S.ti || 'senza titolo'}»` : String(S.n)); // «scatola ${cName()}»
-  const bName = b => (b && b.ti ? `«${b.ti}»` : String(b && b.n)); // scatola stampata
-  const bLabel = b => (b && b.ti ? b.ti : 'Scatola ' + (b && b.n)); // titolo da mostrare
+  /* v337: INVENTARIO A CARRELLI. Ogni dispositivo lavora sul SUO carrello (S) e scrive solo quello: niente scontri.
+     Carrello aperto = Config «box:c:<id>» { id, n, nm, items, notes, dev, dn, by, at, t, ed }
+       dev = dispositivo che lo tiene ('' = libero), dn = nome del dispositivo, at = ultima modifica, ed = numero del carrello chiuso che si sta modificando.
+     Carrello chiuso = «box:<n>» { n, t, items, notes, nm, by, u } (le vecchie scatole «box:t…» con titolo restano leggibili).
+     Il numero si sceglie alla creazione, dopo tutti i chiusi e gli aperti; se due dispositivi prendono lo stesso numero
+     nello stesso momento, il carrello creato dopo cambia numero da solo (cartFix). */
+  const cName = () => String(S.n);
+  const alC = () => (S.cid ? `al carrello ${S.n}` : 'a un carrello nuovo');
+  const nelC = () => (S.cid ? `nel carrello ${S.n}` : 'nel carrello');
+  const bName = b => (b && b.ti ? `«${b.ti}»` : String(b && b.n));
+  const bLabel = b => (b && b.ti ? b.ti : 'Carrello ' + (b && b.n) + (b && b.nm ? ' · ' + b.nm : ''));
   const isTid = n => /^t[0-9a-z]+$/.test(String(n || ''));
+  const DEV = (() => { const mk = () => 'd' + Math.random().toString(36).slice(2, 10); try { let d = localStorage.getItem('cdc_box_dev'); if (!d) { d = mk(); localStorage.setItem('cdc_box_dev', d); } return d; } catch (e) { return mk(); } })();
+  const devAuto = () => { const u = navigator.userAgent; return /iPhone/.test(u) ? 'iPhone' : /iPad/.test(u) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ? 'iPad' : /Android/.test(u) ? (/Mobile/.test(u) ? 'Telefono Android' : 'Tablet Android') : /Mac/.test(u) ? 'Mac' : /Windows/.test(u) ? 'PC Windows' : 'Computer'; };
+  const devName = () => { try { return localStorage.getItem('cdc_box_devn') || devAuto(); } catch (e) { return devAuto(); } };
+  const ago = t => { const s0 = Math.max(0, (Date.now() - (+t || 0)) / 1000); if (!t) return ''; if (s0 < 60) return 'adesso'; if (s0 < 3600) return `${Math.round(s0 / 60)} min fa`; if (s0 < 86400) return `${Math.round(s0 / 3600)} h fa`; return fmtD(t); };
 
   /* ---- categorie: le stesse dei Preventivi (da app.js); copia di riserva se la sezione è aperta da sola ---- */
   const GROUPS0 = [
@@ -82,18 +90,21 @@
   const hexOf = n => { if (C.hex) { try { return C.hex(n); } catch (e) { /* tinta neutra */ } } return '#c9ccd1'; };
 
   let S = load(), cats = {}, loading = {}, root = null;
-  let sup = 'jrc', grp = '', q = '', cl = '', lim = 30, det = null, dCol = '', qty = {}, view = 'box', mob = false, fr = [{ s: '', q: '' }], qT = 0;
+  let sup = 'jrc', grp = '', q = '', cl = '', lim = 30, det = null, dCol = '', qty = {}, view = 'box', ctab = 'open', mob = false, fr = [{ s: '', q: '' }], qT = 0;
 
   function load() {
     let d = null; try { d = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { d = null; }
     d = d && typeof d === 'object' ? d : {};
     const fix = a => (Array.isArray(a) ? a : []).map(r => (r.f === 'accesso' ? { ...r, f: 'libera' } : r));
-    return { n: Math.max(1, parseInt(d.n, 10) || 1), mode: d.mode === 'tit' ? 'tit' : 'num', ti: String(d.ti || ''), tid: String(d.tid || ''), edit: d.edit || null, items: fix(d.items), notes: Array.isArray(d.notes) ? d.notes : [], names: Array.isArray(d.names) ? d.names : [], cols: Array.isArray(d.cols) ? d.cols : [], hist: (Array.isArray(d.hist) ? d.hist : []).map(h => ({ ...h, items: fix(h.items) })) };
+    const ed0 = d.ed || (d.edit && d.edit.n) || 0;
+    return { n: Math.max(1, parseInt(d.n, 10) || 1), nm: String(d.nm || (d.mode === 'tit' ? d.ti : '') || '').slice(0, 60), cid: String(d.cid || ''), ct: +d.ct || 0, cw: d.cw ? 1 : 0, at: +d.at || 0, take: +d.take || 0, ed: isTid(ed0) ? ed0 : (+ed0 || 0), items: fix(d.items), notes: Array.isArray(d.notes) ? d.notes : [], names: Array.isArray(d.names) ? d.names : [], cols: Array.isArray(d.cols) ? d.cols : [], hist: (Array.isArray(d.hist) ? d.hist : []).map(h => ({ ...h, items: fix(h.items) })) };
   }
   let saveT = 0;
   function save() { clearTimeout(saveT); saveT = setTimeout(saveNow, 250); }
   // v330: con il database le scatole stampate stanno già nel gestionale: sul dispositivo non si riscrivono a ogni modifica (salvataggio più leggero)
-  function saveNow() { clearTimeout(saveT); try { S.dbT = Date.now(); localStorage.setItem(KEY, JSON.stringify(DB() && canW() ? Object.assign({}, S, { hist: [] }) : S)); } catch (e) { /* spazio pieno o navigazione privata */ } draftDb(); }
+  function saveLocal() { try { S.dbT = Date.now(); localStorage.setItem(KEY, JSON.stringify(DB() && canW() ? Object.assign({}, S, { hist: [] }) : S)); } catch (e) { /* spazio pieno o navigazione privata */ } }
+  // v337: appena si mette qualcosa senza un carrello, il carrello nasce da solo
+  function saveNow() { clearTimeout(saveT); if (!S.cid && (S.items.length || (S.notes || []).length)) { newCart(); if (root) { view = 'box'; setTimeout(() => { reSide(); toast(`Nuovo carrello ${S.n}`); }, 0); } } saveLocal(); draftDb(); }
 
   /* ---- database del gestionale (Config): le scatole si vedono da tutti i profili e dispositivi ----
      «box:<n>» = scatola stampata { n, t, items, by, u }; «box:w:<utente>» = scatola in preparazione di quel profilo;
@@ -106,75 +117,148 @@
   function dbBoxes() { const c = cfgAll(), L = []; Object.keys(c).forEach(k => { if (/^box:(\d+|t[0-9a-z]+)$/.test(k) && c[k] && Array.isArray(c[k].items)) L.push(c[k]); }); return L; }
   function dbPut(key, val) { if (!canW()) return false; try { C.write([{ action: 'upsert', sheet: 'Config', row: { chiave: key, valore: JSON.stringify(val) } }]); return true; } catch (e) { return false; } }
   function dbDel(keys) { if (!canW() || !keys.length) return false; try { C.write(keys.map(k => ({ action: 'delete', sheet: 'Config', id: k }))); return true; } catch (e) { return false; } }
-  // numero libero: dopo tutte le scatole stampate (di tutti i profili) e quelle in preparazione degli altri
-  function nextN(after) {
-    let m = after || 0; dbBoxes().forEach(b => { m = Math.max(m, +b.n || 0); });
-    const c = cfgAll(); Object.keys(c).forEach(k => { if (/^box:w:/.test(k) && k !== wKey() && c[k] && c[k].items && c[k].items.length) m = Math.max(m, +c[k].n || 0); });
-    if (!DB()) S.hist.forEach(h => { m = Math.max(m, +h.n || 0); });
-    return m + 1;
-  }
   // con il permesso di scrivere: elenco = database; senza (es. dipendente): database + scatole rimaste solo su questo dispositivo
   function syncHist() { if (!DB()) return; const D = dbBoxes(); if (canW()) { S.hist = D; return; } const have = {}; D.forEach(b => { have[b.n] = 1; }); S.hist = D.concat((S.hist || []).filter(h => !have[h.n] && !h.u)); }
-  /* v334: TEMPO REALE tra i dispositivi dello stesso profilo. La scatola in preparazione si scrive nel gestionale 1,5 s dopo
-     l'ultima modifica (con l'id di questo dispositivo, DEV); app.js mentre la sezione è aperta chiede gli aggiornamenti ogni
-     pochi secondi e chiama CDC_BOX.sync(): qui si prende la versione dell'altro dispositivo se su questo non c'è niente da scrivere. */
-  const DEV = Math.random().toString(36).slice(2, 10);
-  const draftVal = () => ({ n: S.n, mode: S.mode, ti: S.ti, tid: S.tid, items: slim(S.items), notes: S.notes || [], edit: S.edit ? { n: S.edit.n, t: S.edit.t, ti: S.edit.ti, back: S.edit.back ? { n: S.edit.back.n, mode: S.edit.back.mode, ti: S.edit.back.ti, tid: S.edit.back.tid, items: slim(S.edit.back.items), notes: S.edit.back.notes || [] } : null } : null, by: C.who || '' });
-  const draftSig = v => JSON.stringify([+v.n || 1, v.mode === 'tit' ? 'tit' : 'num', v.ti || '', v.tid || '', slim(v.items), v.notes || [], v.edit ? [v.edit.n, v.edit.ti || ''] : null]);
-  let draftT = 0, draftLast = '', localT = 0;
-  function draftDb() {
-    if (!canW()) return;
-    localT = Date.now();
-    clearTimeout(draftT);
-    draftT = setTimeout(() => {
-      draftT = 0;
-      const v = draftVal(), js = draftSig(v); if (js === draftLast) return; draftLast = js;
-      v.t = Date.now(); v.d = DEV; dbPut(wKey(), v);
-    }, 1500);
+
+  /* ---------- v337: carrelli ---------- */
+  const CL_KEY = 'cdc_box_carts';
+  const useDb = () => DB() && canW();
+  const locCarts = () => { try { const o = JSON.parse(localStorage.getItem(CL_KEY) || '{}'); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch (e) { return {}; } };
+  const locSet = o => { try { localStorage.setItem(CL_KEY, JSON.stringify(o)); } catch (e) { /* spazio pieno */ } };
+  const newId = () => 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+  const curVal = () => ({ id: S.cid, n: S.n, nm: S.nm || '', items: slim(S.items), notes: S.notes || [], dev: DEV, dn: devName(), by: C.who || '', at: S.at || Date.now(), t: S.ct || Date.now(), ed: S.ed || 0 });
+  const curSig = v => JSON.stringify([v.n, v.nm || '', slim(v.items), v.notes || [], v.ed || 0, v.dn || '']);
+  // carrelli aperti di tutti i dispositivi (quello di questo dispositivo sempre aggiornato)
+  function cartsAll() {
+    const M = {};
+    if (DB()) { const c = cfgAll(); Object.keys(c).forEach(k => { const v = c[k]; if (k.indexOf('box:c:') === 0 && v && Array.isArray(v.items)) { const id = v.id || k.slice(6); M[id] = Object.assign({}, v, { id, _db: 1 }); } }); }
+    if (!useDb()) { const L = locCarts(); Object.keys(L).forEach(id => { if (!M[id] && L[id]) M[id] = Object.assign({}, L[id], { id }); }); }
+    if (S.cid) M[S.cid] = Object.assign({}, M[S.cid] || {}, curVal());
+    return Object.values(M).sort((a, b) => (b.id === S.cid) - (a.id === S.cid) || (+a.n || 0) - (+b.n || 0));
   }
-  function draftFlush() { if (draftT) { clearTimeout(draftT); draftT = 0; const v = draftVal(); draftLast = draftSig(v); v.t = Date.now(); v.d = DEV; if (canW()) dbPut(wKey(), v); } }
+  function cartPut(v) { if (useDb()) return dbPut('box:c:' + v.id, v); if (DB() && !canW()) { /* senza permesso: resta sul dispositivo */ } const L = locCarts(); L[v.id] = v; locSet(L); return true; }
+  function cartDel(id) { if (useDb()) dbDel(['box:c:' + id]); const L = locCarts(); if (L[id]) { delete L[id]; locSet(L); } }
+  const closedNs = () => { syncHist(); return (S.hist || []).filter(h => !isTid(h.n)).map(h => +h.n || 0); };
+  // numero libero: dopo tutti i carrelli chiusi e tutti quelli aperti (di tutti i dispositivi)
+  function nextN(after) {
+    let m = after || 0; closedNs().forEach(x => { m = Math.max(m, x); });
+    cartsAll().forEach(c => { if (c.id !== S.cid) m = Math.max(m, +c.n || 0); });
+    return m + 1;
+  }
+  // numero già usato da un altro carrello (aperto o chiuso)?
+  const numUsed = n => (closedNs().includes(n) && String(S.ed) !== String(n)) || cartsAll().some(c => c.id !== S.cid && +c.n === n);
+  function newCart() { S.cid = newId(); S.ct = Date.now(); S.ed = 0; S.cw = 0; S.take = Date.now(); S.at = 0; S.nm = ''; S.n = nextN(); draftLast = ''; }
+  function resetCur() { clearTimeout(draftT); draftT = 0; S.cid = ''; S.items = []; S.notes = []; S.nm = ''; S.ed = 0; S.cw = 0; S.at = 0; draftLast = ''; noteEd = null; }
+  let draftT = 0, draftLast = '', localT = 0;
+  function draftDb() { if (!S.cid) return; localT = Date.now(); clearTimeout(draftT); draftT = setTimeout(() => cartWrite(), 1200); }
+  function cartWrite(force) {
+    clearTimeout(draftT); draftT = 0;
+    if (!S.cid) return;
+    const v0 = curVal(), js = curSig(v0); if (js === draftLast && !force) return;
+    S.at = Date.now(); const v = curVal(); draftLast = js;
+    if (cartPut(v)) { S.cw = 1; saveLocal(); }
+  }
+  function draftFlush() { if (draftT) cartWrite(); }
+  // lascia il carrello di questo dispositivo: se è vuoto si elimina, altrimenti resta aperto e libero per gli altri
+  function releaseCart() {
+    if (!S.cid) return;
+    if (!S.items.length && !(S.notes || []).length) { if (S.cw) cartDel(S.cid); }
+    else { S.at = Date.now(); const v = curVal(); v.dev = ''; v.dn = ''; cartPut(v); }
+    resetCur(); saveLocal();
+  }
+  function loseCart(msg) { resetCur(); saveLocal(); view = 'carts'; ctab = 'open'; if (root) { reSide(); refreshBadges(); toast(msg); } }
+  // stesso numero preso nello stesso momento da due dispositivi: cambia quello creato dopo
+  function cartFix() {
+    if (!S.cid || S.ed) return;
+    const n = +S.n, clash = closedNs().includes(n) || cartsAll().some(c => c.id !== S.cid && +c.n === n && ((+c.t || 0) < (S.ct || 0) || ((+c.t || 0) === (S.ct || 0) && c.id < S.cid)));
+    if (!clash) return;
+    S.n = nextN(); saveLocal(); cartWrite(true);
+    if (root) { reSide(); toast(`Il numero ${n} l'ha preso un altro carrello: questo ora è il ${S.n}`); }
+  }
+  async function takeCart(id) {
+    const c = cartsAll().find(x => x.id === id); if (!c) { toast('Carrello non trovato: forse è stato chiuso'); reSide(); return; }
+    if (c.id === S.cid) { view = 'box'; reSide(); return; }
+    if (c._db && !useDb()) { toast('Il tuo accesso non permette di lavorare sui carrelli del gestionale'); return; }
+    const busy = c.dev && c.dev !== DEV && Date.now() - (+c.at || 0) < 15 * 60e3;
+    if (busy && !(await ask(`Prendere il carrello ${c.n}?`, `È in uso su ${c.dn || 'un altro dispositivo'}${c.by ? ' (' + c.by + ')' : ''}, ultima modifica ${ago(c.at)}. Se lo prendi tu, su quel dispositivo si chiude.`, 'Prendilo'))) return;
+    const prev = S.cid ? S.n : 0; releaseCart();
+    S.cid = c.id; S.n = +c.n || nextN(); S.nm = c.nm || ''; S.items = JSON.parse(JSON.stringify(c.items || [])); S.notes = JSON.parse(JSON.stringify(c.notes || []));
+    S.ed = c.ed || 0; S.ct = +c.t || Date.now(); S.cw = c._db || !DB() ? 1 : 0; S.take = Date.now(); draftLast = '';
+    cartWrite(true); saveLocal(); view = 'box'; reSide(); refreshBadges();
+    if (window.matchMedia('(max-width:760px)').matches) { mob = true; root.classList.add('mob'); }
+    toast(prev ? `Ora lavori sul carrello ${S.n} · il ${prev} resta aperto` : `Ora lavori sul carrello ${S.n}`);
+  }
+  function newCartUi() {
+    const prev = S.cid && (S.items.length || (S.notes || []).length) ? S.n : 0;
+    releaseCart(); newCart(); cartWrite(true); saveLocal(); view = 'box'; reSide(); refreshBadges();
+    toast(prev ? `Nuovo carrello ${S.n} · il ${prev} resta aperto` : `Nuovo carrello ${S.n}`);
+  }
+  async function delCart(id) {
+    const c = cartsAll().find(x => x.id === id); if (!c) return;
+    const k = tot(c.items || []), other = c.dev && c.dev !== DEV && Date.now() - (+c.at || 0) < 15 * 60e3;
+    const ok = await ask(`Eliminare il carrello ${c.n}?`, `${k ? `${k} pezzi · ${groups(c.items).length} articoli. ` : ''}${other ? `È in uso su ${c.dn || 'un altro dispositivo'}. ` : ''}${c.ed ? 'Il carrello chiuso resta com\'era. ' : ''}Non si può annullare.`, 'Elimina', true);
+    if (!ok) return;
+    cartDel(id); if (id === S.cid) { resetCur(); saveLocal(); }
+    reSide(); refreshBadges(); toast(`Carrello ${c.n} eliminato`);
+  }
+  /* il carrello di questo dispositivo è passato a un altro, o è stato chiuso/eliminato altrove */
+  function cartCheck() {
+    if (!S.cid || !useDb() || Date.now() - (S.take || 0) < 12000) return;
+    const v = cfgAll()['box:c:' + S.cid];
+    if (v && v.dev !== DEV && (+v.at || 0) > (S.take || 0)) { const n = S.n; loseCart(v.dev ? `Il carrello ${n} è passato su ${v.dn || 'un altro dispositivo'}` : `Il carrello ${n} è stato lasciato su un altro dispositivo`); return; }
+    if (!v && S.cw && !draftT) { const n = S.n; loseCart(`Il carrello ${n} è stato chiuso o eliminato su un altro dispositivo`); }
+  }
   let remoteMsgT = 0;
   function remoteSync() {
     if (!root || !DB()) return;
-    const c = cfgAll(), w = c[wKey()];
-    // scatola in preparazione: si prende quella dell'altro dispositivo solo se qui non ci sono modifiche da scrivere
-    if (w && Array.isArray(w.items) && w.d !== DEV && !draftT && Date.now() - localT > 1500) {
-      const rs = draftSig(w);
-      if (rs !== draftSig(draftVal())) {
-        S.n = Math.max(1, +w.n || 1); S.mode = w.mode === 'tit' ? 'tit' : 'num'; S.ti = String(w.ti || ''); S.tid = String(w.tid || '');
-        S.items = w.items; S.notes = Array.isArray(w.notes) ? w.notes : []; S.edit = w.edit || null; noteEd = null;
-        draftLast = rs;
-        try { S.dbT = Date.now(); localStorage.setItem(KEY, JSON.stringify(canW() ? Object.assign({}, S, { hist: [] }) : S)); } catch (e) { /* niente */ }
-        reSide();
-        if (det) { const cs = root.querySelector('#bx-cols'); if (cs) cs.innerHTML = colsHtml(); }
-        if (Date.now() - remoteMsgT > 8000) { remoteMsgT = Date.now(); toast('Scatola aggiornata da un altro dispositivo'); }
-      }
-    }
-    // scatole stampate, fornitori fissati, codici aggiunti a mano: si ridisegna SOLO la parte che è cambiata davvero (v335)
+    cartCheck(); cartFix();
+    // elenco dei carrelli e carrelli chiusi: si ridisegna solo se è cambiato qualcosa e solo se è in vista
+    const cs = JSON.stringify(cartsAll().map(x => [x.id, x.at, x.dev, x.n, x.nm, tot(x.items || [])]));
     const sigH = () => JSON.stringify((S.hist || []).map(h => [h.n, h.u || h.t || 0]));
     const h0 = sigH(); syncHist();
-    if (sigH() !== h0 && view === 'hist') reSide();
+    if ((cs !== remoteSync.cs || sigH() !== h0) && remoteSync.cs != null) { if (sideCarts() && !(root.querySelector('#bx-r') || document.body).contains(document.activeElement)) reSide(); reCartCount(); }
+    remoteSync.cs = cs;
     const ps = JSON.stringify(pins()); if (ps !== remoteSync.ps) { if (remoteSync.ps != null) reBar(); remoteSync.ps = ps; }
     const xs = JSON.stringify(xAll().map(r => [r.key, r.e, r.kf])); if (xs !== remoteSync.xs) { if (remoteSync.xs != null && det) reBc(); remoteSync.xs = xs; }
     // v336: prodotti salvati cambiati da un altro dispositivo: si ridisegna l'elenco solo se non si sta scrivendo lì dentro
     const ns = JSON.stringify(npAll().map(p => [p.id, p.u || p.t || 0])); if (ns !== remoteSync.ns) { if (remoteSync.ns != null && sup === 'libera') { const n = root.querySelector('#bx-pnn'); if (n) n.textContent = npAll().length; const l = root.querySelector('#bx-pnl'); if (l && !l.contains(document.activeElement)) { if (pnOpen && !npGet(pnOpen)) pnOpen = ''; rePnList(); } } remoteSync.ns = ns; }
   }
-  // all'apertura: scatola in preparazione dal database (se più recente), e caricamento delle scatole che erano solo su questo dispositivo
+  // all'apertura: carrello di questo dispositivo dal database, passaggio dalla vecchia «scatola in preparazione», carrelli rimasti solo qui
+  let openMsg = '';
   function dbInit() {
-    if (!DB()) return;
-    const c = cfgAll(), w = c[wKey()];
-    let loc = null; try { loc = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { loc = null; }
-    if (w && Array.isArray(w.items) && (!loc || !loc.dbT || (w.t || 0) > loc.dbT)) { S.n = Math.max(1, +w.n || 1); S.mode = w.mode === 'tit' ? 'tit' : 'num'; S.ti = String(w.ti || ''); S.tid = String(w.tid || ''); S.items = w.items; S.notes = Array.isArray(w.notes) ? w.notes : []; S.edit = w.edit || null; }
-    if (c['box:s']) { (c['box:s'].names || []).forEach(x => { if (!S.names.includes(x)) S.names.push(x); }); (c['box:s'].cols || []).forEach(x => { if (!S.cols.includes(x)) S.cols.push(x); }); }
-    if (canW()) {
-      try { const L = npLoc(), ks = Object.keys(L).filter(id => L[id] && L[id].n); if (ks.length) { C.write(ks.map(id => ({ action: 'upsert', sheet: 'Config', row: { chiave: 'box:np:' + id, valore: JSON.stringify(Object.assign({}, L[id], { id })) } }))); npLocSet({}); } } catch (e) { /* riprova alla prossima apertura */ } // v336
-      const have = {}; dbBoxes().forEach(b => { have[b.n] = 1; });
-      const up = (S.hist || []).filter(h => h && Array.isArray(h.items) && !have[h.n] && !h.u); // solo quelle mai salvate nel database (le altre, se mancano, le ha eliminate qualcuno)
-      if (up.length) { try { C.write(up.map(h => ({ action: 'upsert', sheet: 'Config', row: { chiave: 'box:' + h.n, valore: JSON.stringify(Object.assign({ n: h.n, t: h.t || Date.now(), items: slim(h.items), notes: h.notes || [], by: C.who || '', u: Date.now() }, h.ti ? { ti: h.ti } : {})) } }))); } catch (e) { /* riprova alla prossima apertura */ } }
-    }
-    syncHist();
-    // numero della scatola in preparazione: mai uno già stampato (da questo o da altri profili)
-    if (!S.edit) { const used = {}; S.hist.forEach(h => { used[h.n] = 1; }); if (!S.items.length || used[S.n]) S.n = nextN(); }
+    openMsg = '';
+    if (DB()) {
+      const c = cfgAll(), w = c[wKey()];
+      if (c['box:s']) { (c['box:s'].names || []).forEach(x => { if (!S.names.includes(x)) S.names.push(x); }); (c['box:s'].cols || []).forEach(x => { if (!S.cols.includes(x)) S.cols.push(x); }); }
+      if (canW()) {
+        try { const L = npLoc(), ks = Object.keys(L).filter(id => L[id] && L[id].n); if (ks.length) { C.write(ks.map(id => ({ action: 'upsert', sheet: 'Config', row: { chiave: 'box:np:' + id, valore: JSON.stringify(Object.assign({}, L[id], { id })) } }))); npLocSet({}); } } catch (e) { /* riprova alla prossima apertura */ } // v336
+        const have = {}; dbBoxes().forEach(b => { have[b.n] = 1; });
+        const up = (S.hist || []).filter(h => h && Array.isArray(h.items) && !have[h.n] && !h.u); // solo quelle mai salvate nel database (le altre, se mancano, le ha eliminate qualcuno)
+        if (up.length) { try { C.write(up.map(h => ({ action: 'upsert', sheet: 'Config', row: { chiave: 'box:' + h.n, valore: JSON.stringify(Object.assign({ n: h.n, t: h.t || Date.now(), items: slim(h.items), notes: h.notes || [], by: C.who || '', u: Date.now() }, h.ti ? { ti: h.ti } : {}, h.nm ? { nm: h.nm } : {})) } }))); } catch (e) { /* riprova alla prossima apertura */ } }
+        // carrelli creati su questo dispositivo senza permesso o senza rete: ora nel gestionale
+        const LC = locCarts(); Object.keys(LC).forEach(id => { if (!c['box:c:' + id] && LC[id] && (LC[id].items || []).length) dbPut('box:c:' + id, Object.assign({}, LC[id], { id })); }); locSet({});
+        // v337: la vecchia «scatola in preparazione» del profilo diventa un carrello (una volta sola, su un dispositivo)
+        if (w && Array.isArray(w.items)) {
+          if ((w.items.length || (w.notes || []).length) && !S.cid) {
+            S.items = w.items; S.notes = Array.isArray(w.notes) ? w.notes : []; S.nm = w.mode === 'tit' ? String(w.ti || '').slice(0, 60) : '';
+            S.cid = newId(); S.ct = Date.now(); S.cw = 0; S.take = Date.now(); S.ed = w.edit && w.edit.n && !isTid(w.edit.n) ? +w.edit.n : 0; S.n = S.ed || Math.max(1, +w.n || 1);
+          }
+          dbDel([wKey()]);
+        }
+      }
+      syncHist();
+      if (S.cid && useDb()) {
+        const v = c['box:c:' + S.cid];
+        if (v && v.dev && v.dev !== DEV && (+v.at || 0) > (S.take || 0)) { openMsg = `Il carrello ${v.n} ora è su ${v.dn || 'un altro dispositivo'}`; resetCur(); }
+        else if (v) { if ((+v.at || 0) > (S.at || 0)) { S.n = +v.n || S.n; S.nm = v.nm || ''; S.items = v.items || []; S.notes = v.notes || []; S.ed = v.ed || 0; S.ct = +v.t || S.ct; S.at = +v.at || 0; } S.cw = 1; }
+        else if (S.cw) { openMsg = `Il carrello ${S.n} è stato chiuso o eliminato su un altro dispositivo`; resetCur(); }
+      } else if (!S.cid && (S.items.length || (S.notes || []).length)) {
+        // articoli rimasti sul dispositivo da una versione precedente: diventano un carrello (se non è già uguale a uno aperto)
+        const sg = JSON.stringify(slim(S.items)); if (cartsAll().some(x => JSON.stringify(slim(x.items)) === sg)) { S.items = []; S.notes = []; } else { S.cid = newId(); S.ct = Date.now(); S.cw = 0; S.take = Date.now(); if (numUsed(+S.n)) S.n = nextN(); }
+      }
+    } else if (!S.cid && (S.items.length || (S.notes || []).length)) { S.cid = newId(); S.ct = Date.now(); S.take = Date.now(); }
+    if (S.cid) { if (!S.ed && numUsed(+S.n)) S.n = nextN(); cartWrite(true); }
+    saveLocal();
   }
 
   function prep(j) {
@@ -658,6 +742,40 @@
     .bx-pk{align-items:flex-end;padding:0}.bx-pkb{width:100%;max-height:88vh;border-radius:18px 18px 0 0;padding-bottom:env(safe-area-inset-bottom)}
     .bx-pkg{grid-template-columns:repeat(2,minmax(0,1fr))}
   }
+  /* v337: carrelli */
+  .bx .bx-ch{display:flex;align-items:center;gap:8px;min-height:34px}
+  .bx .bx-ch .bx-lab{flex:1;min-width:0;display:flex;align-items:center;gap:7px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .bx .bx-cb{height:34px;padding:0 10px;gap:6px;font-size:13px}
+  .bx .bx-cb em,.bx .bx-md em{font-style:normal;font-size:11.5px;font-weight:600;min-width:20px;padding:1px 6px;border-radius:999px;background:rgba(0,0,0,.06);color:var(--ink-2,#52525b);font-variant-numeric:tabular-nums}
+  .bx .bx-md button.on em{background:var(--accent-soft,#eaf0fa);color:var(--accent,#3362ab)}
+  .bx .bx-md button{display:inline-flex;align-items:center;justify-content:center;gap:7px}
+  .bx-dot{width:8px;height:8px;border-radius:50%;background:#c4c4be;flex:none;display:inline-block}
+  .bx-dot.me{background:#16a34a;box-shadow:0 0 0 3px rgba(22,163,74,.15)}
+  .bx-dot.on{background:#f59e0b;box-shadow:0 0 0 3px rgba(245,158,11,.16)}
+  .bx .bx-tin input#bx-nmi{height:42px;font-size:15px;font-weight:600}
+  .bx .bx-nr .bx-step{flex:none}
+  .bx-newc{width:100%;height:44px;margin-top:12px;justify-content:center}
+  .bx-devn{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:12.5px;color:var(--muted,#8a8a93)}
+  .bx-devn .bx-i{width:14px;height:14px;flex:none}
+  .bx-devn span{white-space:nowrap}
+  .bx-devn input{flex:1;min-width:0;height:32px;border:1px solid transparent;border-radius:8px;padding:0 8px;background:transparent;font:inherit;font-size:13px;font-weight:600;color:var(--ink,#18181b);outline:0}
+  .bx-devn input:hover{border-color:var(--line,#e7e7e3)}.bx-devn input:focus{border-color:var(--accent,#3362ab);background:var(--surface,#fff)}
+  .bx-cr{display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px 8px;padding:10px 0;border-bottom:1px solid var(--line,#e7e7e3)}
+  .bx-crh{display:flex;align-items:center;gap:12px;min-width:0;border:0;background:transparent;padding:4px 0;text-align:left;font:inherit;color:inherit;cursor:pointer}
+  .bx-crh .nb{width:46px;height:46px;border-radius:11px;background:var(--bg,#f6f6f4);display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:700;flex:none;font-variant-numeric:tabular-nums}
+  .bx-cr.me .nb{background:var(--accent,#3362ab);color:#fff}
+  .bx-crh .t{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+  .bx-crh b{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .bx-crh small{font-size:12.5px;color:var(--muted,#8a8a93)}
+  .bx-crh .st{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--ink-2,#52525b);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .bx-cra{display:flex;align-items:center;gap:4px}
+  .bx-cra .bx-b{height:36px}
+  .bx-crl{grid-column:1/-1;margin:2px 0 4px 58px;padding:8px 10px;border-radius:10px;background:var(--bg,#f6f6f4);font-size:12.5px;max-height:220px;overflow:auto}
+  .bx-crl div{display:flex;justify-content:space-between;gap:10px;padding:3px 0}
+  .bx-crl span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink-2,#52525b)}
+  .bx-crl b{font-variant-numeric:tabular-nums}
+  .bx-hr .ro{color:var(--accent,#3362ab);font-weight:600}
+  @media (pointer:coarse){.bx-cra .bx-b{height:42px}.bx-newc{height:50px}}
   /* v336: Linea libera con prodotti nuovi salvati */
   .bx-lv{display:flex;gap:4px;padding:4px;background:rgba(0,0,0,.045);border-radius:12px;margin:4px 0 16px;max-width:760px}
   .bx-lv button{flex:1;min-width:0;height:38px;border:0;border-radius:9px;background:transparent;font-size:13.5px;font-weight:500;color:var(--ink-2,#52525b);display:inline-flex;align-items:center;justify-content:center;gap:7px;white-space:nowrap;transition:background .12s,color .12s}
@@ -779,8 +897,8 @@
     root.innerHTML = `
       <header class="bx-top">
         <button type="button" class="bx-b" data-bx="close" aria-label="Torna ai Preventivi">${ic('back')}<span class="hm">Preventivi</span></button>
-        <div class="bx-tt"><small>Inventario</small><b>Scatole</b></div>
-        <button type="button" class="bx-b gh hm" data-bx="hist">${ic('hist')}Scatole stampate<span id="bx-hn">${S.hist.length ? ` · ${S.hist.length}` : ''}</span></button>
+        <div class="bx-tt"><small>Preventivi</small><b>Inventario</b></div>
+        <button type="button" class="bx-b gh hm" data-bx="carts">${ic('cart')}Carrelli<span id="bx-hn">${cartCountTxt()}</span></button>
       </header>
       <div class="bx-main">
         <section class="bx-l">
@@ -795,7 +913,11 @@
       <div class="bx-mbar" id="bx-mbar">${mbarHtml()}</div>`;
     if (sup !== 'libera') list();
   }
-  const mbarHtml = () => `<div class="t"><b>${titled() ? esc(S.ti || "Scatola senza titolo") : "Scatola " + S.n}</b><span id="bx-mbt">${tot(S.items)} pezzi · ${groups(S.items).length} articoli</span></div><button type="button" class="bx-b gh bx-ib" data-bx="hist" aria-label="Scatole stampate">${ic('hist')}</button><button type="button" class="bx-b pri" data-bx="mob">${ic('box')}Apri scatola</button>`;
+  const mbarHtml = () => S.cid ? `<div class="t"><b>Carrello ${S.n}${S.nm ? ' · ' + esc(S.nm) : ''}</b><span id="bx-mbt">${tot(S.items)} pezzi · ${groups(S.items).length} articoli</span></div><button type="button" class="bx-b gh bx-ib" data-bx="carts" aria-label="Carrelli">${ic('cart')}</button><button type="button" class="bx-b pri" data-bx="mob">${ic('box')}Apri carrello</button>`
+    : `<div class="t"><b>Nessun carrello</b><span id="bx-mbt">${cartsAll().length ? `${cartsAll().length} aperti su altri dispositivi` : 'Si crea da solo al primo articolo'}</span></div><button type="button" class="bx-b pri" data-bx="carts">${ic('cart')}Carrelli</button>`;
+  const cartCountTxt = () => { const k = cartsAll().length; return k ? ` · ${k} ${k === 1 ? 'aperto' : 'aperti'}` : ''; };
+  const sideCarts = () => view === 'carts' || !S.cid;
+  function reCartCount() { if (!root) return; const hn = root.querySelector('#bx-hn'); if (hn) hn.textContent = cartCountTxt(); const m = root.querySelector('#bx-mbar'); if (m) m.innerHTML = mbarHtml(); const ce = root.querySelector('#bx-cc'); if (ce) ce.textContent = cartsAll().length; }
 
   /* ---------- v315: note della scatola (testo libero colorato, di base NON stampato) ---------- */
   const NC = { giallo: '#eab308', arancione: '#f97316', rosso: '#e22726', verde: '#16a34a', blu: '#2563eb', viola: '#7c3aed', grigio: '#6b7280' };
@@ -820,36 +942,51 @@
   }
   function reNotes(focus) { const el = root && root.querySelector('#bx-notes'); if (!el) return; el.innerHTML = notesHtml(); if (focus) { const t = el.querySelector('#bx-nt'); if (t) { t.focus(); t.setSelectionRange(t.value.length, t.value.length); } } }
   function noteRead() { const t = root.querySelector('#bx-nt'), p = root.querySelector('#bx-npc'); if (noteDr) { if (t) noteDr.t = t.value; if (p) noteDr.p = p.checked; } }
-  const sideHtml = () => (view === 'hist' ? histHtml() : boxHtml());
+  const sideHtml = () => (sideCarts() ? cartsHtml() : boxHtml());
   function boxHtml() {
     const G = groups(S.items), n = tot(S.items), has = S.items.length || (S.notes || []).length;
     return `<div class="bx-rh">
-        <div style="display:flex;justify-content:space-between;align-items:center;min-height:30px"><span class="bx-lab">Scatola in preparazione</span>${mob ? `<button type="button" class="bx-b gh bx-ib" data-bx="mob" aria-label="Chiudi">${ic('x')}</button>` : ''}</div>
-        <div class="bx-md" role="tablist" aria-label="Tipo di scatola"><button type="button" role="tab" aria-selected="${!titled()}" class="${titled() ? '' : 'on'}" data-bx="mnum">Con numero</button><button type="button" role="tab" aria-selected="${titled()}" class="${titled() ? 'on' : ''}" data-bx="mtit">Con titolo</button></div>
-        ${titled() ? `<div class="bx-tin"><input type="text" id="bx-ti" maxlength="60" value="${esc(S.ti || '')}" placeholder="Titolo della scatola, es. Ricambi furgone" aria-label="Titolo della scatola" enterkeyhint="done" autocomplete="off"></div>` : `<div class="bx-nr"><span class="n">N. ${S.n}</span>
-          <div class="bx-step" title="Numero della scatola"><button type="button" data-bx="nm" aria-label="Numero precedente">${MINUS}</button><input type="number" inputmode="numeric" min="1" value="${S.n}" id="bx-num" aria-label="Numero scatola"><button type="button" data-bx="np" aria-label="Numero successivo">${PLUS}</button></div></div>`}
+        <div class="bx-ch"><span class="bx-lab"><i class="bx-dot me"></i>Carrello su ${esc(devName())}</span><button type="button" class="bx-b gh bx-cb" data-bx="carts">${ic('cart')}Carrelli<em id="bx-cc">${cartsAll().length}</em></button>${mob ? `<button type="button" class="bx-b gh bx-ib" data-bx="mob" aria-label="Chiudi">${ic('x')}</button>` : ''}</div>
+        <div class="bx-nr"><span class="n">N. ${S.n}</span>
+          ${S.ed ? '' : `<div class="bx-step" title="Numero del carrello"><button type="button" data-bx="nm" aria-label="Numero precedente">${MINUS}</button><input type="number" inputmode="numeric" min="1" value="${S.n}" id="bx-num" aria-label="Numero del carrello"><button type="button" data-bx="np" aria-label="Numero successivo">${PLUS}</button></div>`}</div>
+        <div class="bx-tin"><input type="text" id="bx-nmi" maxlength="60" value="${esc(S.nm || '')}" placeholder="Nome del carrello (facoltativo), es. Scaffale A" aria-label="Nome del carrello" enterkeyhint="done" autocomplete="off"></div>
         <div class="bx-kp"><span><b id="bx-tp">${n}</b> pezzi</span><span><b>${G.length}</b> ${G.length === 1 ? 'articolo' : 'articoli'}</span><span><b>${S.items.length}</b> righe</span></div>
-        ${S.edit ? `<div class="bx-ed"><span>Stai modificando la <b>scatola ${esc(bName(S.edit))}</b> già stampata.</span><button type="button" class="bx-b" data-bx="edcancel">Annulla</button></div>` : ''}
+        ${S.ed ? `<div class="bx-ed"><span>Stai modificando il <b>carrello ${esc(isTid(S.ed) ? 'con titolo' : S.ed)}</b> già chiuso: «Stampa e chiudi» salva le modifiche.</span><button type="button" class="bx-b" data-bx="edcancel">Annulla</button></div>` : ''}
       </div>
       <div class="bx-rows"><div id="bx-notes">${notesHtml()}</div>${S.items.length ? G.map(g => `<div class="bx-g" data-g="${esc(g.k)}">
           <div class="bx-gh">${pic(g.img, '')}<div class="t"><b>${esc(g.n)}</b><small>${esc([g.c || (g.np ? '' : 'Senza colore'), gSub(g)].filter(Boolean).join(' · '))}</small></div><span class="q"><span data-gq>${tot(g.rows)}</span> pz</span>
             <button type="button" class="bx-del" data-bxgdel="${esc(g.k)}" aria-label="Togli l'articolo" title="Togli l'articolo">${ic('trash')}</button></div>
           <div class="bx-sz">${g.rows.map(r => `<div class="bx-szc"><span>${esc(r.s || 'TU')}</span><div class="bx-step"><button type="button" data-bxrq="${esc(rowKey(r))}" data-d="-1"${r.q <= 1 ? ' class="rm" aria-label="Togli la taglia"' : ' aria-label="Meno"'}>${r.q <= 1 ? BIN : MINUS}</button><input type="number" inputmode="numeric" min="0" value="${r.q}" data-bxri="${esc(rowKey(r))}" aria-label="Pezzi taglia ${esc(r.s)}"><button type="button" data-bxrq="${esc(rowKey(r))}" data-d="1" aria-label="Più">${PLUS}</button></div></div>`).join('')}</div>
-        </div>`).join('') : `<div class="bx-rempty">${ic('box')}<br>La scatola ${esc(cName())} è vuota.<br>Scegli un articolo e scrivi i pezzi per taglia.</div>`}</div>
+        </div>`).join('') : `<div class="bx-rempty">${ic('box')}<br>Il carrello ${esc(cName())} è vuoto.<br>Scegli un articolo o spara un codice a barre.</div>`}</div>
       <div class="bx-rf">
         <button type="button" class="bx-b" data-bx="clear"${has ? '' : ' disabled'}>${ic('trash')}Svuota</button>
         <button type="button" class="bx-b" data-bx="print"${S.items.length ? '' : ' disabled'}>${ic('print')}Stampa foglio</button>
-        ${S.edit ? `<button type="button" class="bx-b pri" data-bx="edsave"${S.items.length ? '' : ' disabled'}>Salva le modifiche alla scatola ${esc(cName())}</button>` : `<button type="button" class="bx-b pri" data-bx="printnext"${S.items.length ? '' : ' disabled'}>${ic('print')}${titled() ? 'Stampa e prepara una nuova scatola' : `Stampa e prepara la scatola ${S.n + 1}`}</button>`}
+        <button type="button" class="bx-b pri" data-bx="printclose"${S.items.length ? '' : ' disabled'}>${ic('print')}Stampa e chiudi il carrello ${S.n}</button>
       </div>`;
   }
-  function histHtml() {
+  /* v337: elenco dei carrelli — Aperti (tutti i dispositivi, in tempo reale) e Chiusi (si riaprono per modificarli) */
+  let cOpen = '';
+  function cartsHtml() {
     syncHist();
-    // numerate dalla più alta, poi quelle con titolo dalla più recente
-    const H = S.hist.map((h, i) => ({ ...h, _i: i })).sort((a, b) => (isTid(a.n) - isTid(b.n)) || (isTid(a.n) ? (b.t || 0) - (a.t || 0) : b.n - a.n));
-    return `<div class="bx-rh"><div style="display:flex;justify-content:space-between;align-items:center"><span class="bx-lab">Scatole stampate</span><button type="button" class="bx-b gh" data-bx="hist">Torna alla scatola ${esc(cName())}</button></div>
-        <div class="bx-kp"><span><b>${H.length}</b> scatole</span><span>${DB() ? 'nel gestionale' : 'su questo dispositivo'}</span><span><b>${H.reduce((a, h) => a + tot(h.items), 0)}</b> pezzi in tutto</span></div></div>
-      <div class="bx-rows">${H.length ? H.map(h => `<div class="bx-hr"><span class="nb${h.ti ? ' ti' : ''}">${h.ti ? ic('pen') : h.n}</span><div class="t"><b>${esc(bLabel(h))}</b><small>${fmtD(h.t)} · ${groups(h.items).length} articoli · ${tot(h.items)} pezzi${h.by ? ' · ' + esc(h.by) : ''}</small></div>
-          <button type="button" class="bx-b bx-ib" data-bxhp="${h._i}" title="Ristampa" aria-label="Ristampa la scatola ${esc(bName(h))}">${ic('print')}</button><button type="button" class="bx-b bx-ib" data-bxho="${h._i}" title="Modifica" aria-label="Modifica la scatola ${esc(bName(h))}">${ic('pen')}</button><button type="button" class="bx-del" data-bxhd="${h._i}" title="Elimina" aria-label="Elimina la scatola ${esc(bName(h))}">${ic('trash')}</button>${(h.notes || []).length ? `<div class="bx-hns">${h.notes.map(x => `<span class="bx-hn" style="--nc:${ncHex(x.c)}">${esc(x.t)}</span>`).join('')}</div>` : ''}</div>`).join('') + `<div class="bx-hx"><button type="button" class="bx-b gh" data-bx="hdelall" style="color:var(--danger,#e22726)">${ic('trash')}Elimina tutte le scatole stampate</button></div>` : `<div class="bx-rempty">${ic('hist')}<br>Nessuna scatola stampata.</div>`}</div>`;
+    const L = cartsAll(), H = S.hist.map((h, i) => ({ ...h, _i: i })).sort((a, b) => (isTid(a.n) - isTid(b.n)) || (isTid(a.n) ? (b.t || 0) - (a.t || 0) : b.n - a.n));
+    const tabs = `<div class="bx-md" role="tablist" aria-label="Carrelli"><button type="button" role="tab" aria-selected="${ctab === 'open'}" class="${ctab === 'open' ? 'on' : ''}" data-bxct="open">Aperti <em>${L.length}</em></button><button type="button" role="tab" aria-selected="${ctab === 'closed'}" class="${ctab === 'closed' ? 'on' : ''}" data-bxct="closed">Chiusi <em>${H.length}</em></button></div>`;
+    const head = `<div class="bx-rh"><div class="bx-ch"><span class="bx-lab">Carrelli</span>${S.cid ? `<button type="button" class="bx-b gh" data-bx="cartback">${ic('back')}Carrello ${S.n}</button>` : ''}${mob ? `<button type="button" class="bx-b gh bx-ib" data-bx="mob" aria-label="Chiudi">${ic('x')}</button>` : ''}</div>${tabs}
+      ${ctab === 'open' ? `<button type="button" class="bx-b pri bx-newc" data-bx="newcart">${ic('plus')}Nuovo carrello</button>
+      <label class="bx-devn">${ic('pen')}<span>Questo dispositivo</span><input id="bx-devn" maxlength="30" value="${esc(devName())}" aria-label="Nome di questo dispositivo" enterkeyhint="done" autocomplete="off"></label>`
+      : `<div class="bx-kp"><span><b>${H.length}</b> chiusi</span><span>${DB() ? 'nel gestionale' : 'su questo dispositivo'}</span><span><b>${H.reduce((a, h) => a + tot(h.items), 0)}</b> pezzi in tutto</span></div>`}</div>`;
+    if (ctab === 'open') {
+      return head + `<div class="bx-rows">${L.length ? L.map(c => {
+        const me = c.id === S.cid, act = c.dev && !me && Date.now() - (+c.at || 0) < 15 * 60e3, k = tot(c.items || []), G = groups(c.items || []);
+        const st = me ? 'Su questo dispositivo' : c.dev ? `${act ? 'In uso' : 'Lasciato'} su ${esc(c.dn || 'un altro dispositivo')}${c.by && c.by !== C.who ? ' · ' + esc(c.by) : ''} · ${ago(c.at)}` : `Libero · ${ago(c.at)}`;
+        return `<div class="bx-cr${me ? ' me' : ''}${cOpen === c.id ? ' op' : ''}">
+          <button type="button" class="bx-crh" data-bxcv="${esc(c.id)}" aria-expanded="${cOpen === c.id}"><span class="nb">${esc(c.n)}</span><span class="t"><b>Carrello ${esc(c.n)}${c.nm ? ' · ' + esc(c.nm) : ''}</b><small>${k} ${k === 1 ? 'pezzo' : 'pezzi'} · ${G.length} ${G.length === 1 ? 'articolo' : 'articoli'}${c.ed ? ' · riaperto' : ''}</small><span class="st"><i class="bx-dot${me ? ' me' : act ? ' on' : ''}"></i>${st}</span></span></button>
+          <div class="bx-cra">${me ? `<button type="button" class="bx-b" data-bx="cartback">Apri</button>` : `<button type="button" class="bx-b${act ? '' : ' pri'}" data-bxtake="${esc(c.id)}">Prendi</button>`}<button type="button" class="bx-del" data-bxcd="${esc(c.id)}" title="Elimina" aria-label="Elimina il carrello ${esc(c.n)}">${ic('trash')}</button></div>
+          ${cOpen === c.id ? `<div class="bx-crl">${G.length ? G.slice(0, 40).map(g => `<div><span>${esc(g.n)}${g.c ? ' · ' + esc(g.c) : ''}</span><b>${tot(g.rows)}</b></div>`).join('') + (G.length > 40 ? `<div><span>… altri ${G.length - 40} articoli</span></div>` : '') : '<div><span>Vuoto</span></div>'}</div>` : ''}
+        </div>`;
+      }).join('') : `<div class="bx-rempty">${ic('cart')}<br>Nessun carrello aperto.<br>Creane uno o inizia a mettere articoli: si crea da solo.</div>`}</div>`;
+    }
+    return head + `<div class="bx-rows">${H.length ? H.map(h => `<div class="bx-hr"><span class="nb${h.ti ? ' ti' : ''}">${h.ti ? ic('pen') : h.n}</span><div class="t"><b>${esc(bLabel(h))}</b><small>${fmtD(h.t)} · ${groups(h.items).length} articoli · ${tot(h.items)} pezzi${h.by ? ' · ' + esc(h.by) : ''}${cartsAll().some(c => String(c.ed) === String(h.n)) ? ' · <b class="ro">riaperto</b>' : ''}</small></div>
+          <button type="button" class="bx-b bx-ib" data-bxhp="${h._i}" title="Ristampa" aria-label="Ristampa il carrello ${esc(bName(h))}">${ic('print')}</button><button type="button" class="bx-b bx-ib" data-bxho="${h._i}" title="Riapri per modificare o aggiungere" aria-label="Riapri il carrello ${esc(bName(h))}">${ic('pen')}</button><button type="button" class="bx-del" data-bxhd="${h._i}" title="Elimina" aria-label="Elimina il carrello ${esc(bName(h))}">${ic('trash')}</button>${(h.notes || []).length ? `<div class="bx-hns">${h.notes.map(x => `<span class="bx-hn" style="--nc:${ncHex(x.c)}">${esc(x.t)}</span>`).join('')}</div>` : ''}</div>`).join('') + `<div class="bx-hx"><button type="button" class="bx-b gh" data-bx="hdelall" style="color:var(--danger,#e22726)">${ic('trash')}Elimina tutti i carrelli chiusi</button></div>` : `<div class="bx-rempty">${ic('hist')}<br>Nessun carrello chiuso.<br>«Stampa e chiudi» li salva qui.</div>`}</div>`;
   }
 
   /* ---- catalogo: categorie → articoli (come nei Preventivi) ---- */
@@ -906,7 +1043,7 @@
     const mx = root.querySelector('#bx-mx'); if (mx) mx.innerHTML = sizesHtml();
     const cs = root.querySelector('#bx-cols'); if (cs) cs.innerHTML = colsHtml();
     updDetSum(); reSide();
-    if (!quiet) toast(`${n} ${n === 1 ? 'pezzo aggiunto' : 'pezzi aggiunti'} alla scatola ${cName()}`);
+    if (!quiet) toast(`${n} ${n === 1 ? 'pezzo aggiunto' : 'pezzi aggiunti'} ${alC()}`);
     return n;
   }
   /* ---------- v312: codici a barre (pistola USB/Bluetooth, fotocamera, o scritti nella ricerca) ----------
@@ -1029,8 +1166,8 @@
      q: pezzi per ogni lettura in modalità Carrello · snd: suono a ogni lettura */
   const GUN_KEY = 'cdc_box_gun';
   const GUN_M = [
-    { k: 'cart', t: 'Carrello', d: 'Spari e il prodotto va subito nella scatola, senza toccare nulla. Ogni lettura aggiunge i pezzi scelti qui sotto.' },
-    { k: 'conta', t: 'Apri e conta', d: 'Si apre il prodotto e ogni lettura fa +1 sulla taglia. Quando spari un altro prodotto, i pezzi vanno nella scatola da soli.' },
+    { k: 'cart', t: 'Carrello', d: 'Spari e il prodotto va subito nel carrello, senza toccare nulla. Ogni lettura aggiunge i pezzi scelti qui sotto.' },
+    { k: 'conta', t: 'Apri e conta', d: 'Si apre il prodotto e ogni lettura fa +1 sulla taglia. Quando spari un altro prodotto, i pezzi vanno nel carrello da soli.' },
     { k: 'vista', t: 'Solo vista', d: 'Si apre il prodotto sul colore e sulla taglia giusti. Scrivi tu la quantità e premi Aggiungi (o Invio).' }
   ];
   function gun() { let g = {}; try { g = JSON.parse(localStorage.getItem(GUN_KEY) || '{}') || {}; } catch (e) { g = {}; } return { m: GUN_M.some(x => x.k === g.m) ? g.m : 'conta', q: Math.min(999, Math.max(1, Math.round(+g.q || 1))), snd: g.snd !== false, vol: Math.min(10, Math.max(1, Math.round(+g.vol || 10))) }; }
@@ -1071,7 +1208,7 @@
             <small>Il volume dipende anche da quello del telefono o del computer: tienilo alto.</small>
           </div>
         </div>
-        <p class="bx-bcn">Le impostazioni valgono su questo dispositivo. Il codice comando «Salva nella scatola» funziona in tutte le modalità.</p>
+        <p class="bx-bcn">Le impostazioni valgono su questo dispositivo. Il codice comando «Salva nel carrello» funziona in tutte le modalità.</p>
       </div></div>`;
     const qi = o.querySelector('#bx-gqi'), gq = o.querySelector('.bx-gq');
     const upd = () => { const v = setGun({ q: qi.value }); qi.value = v.q; reGunBtn(); };
@@ -1101,7 +1238,7 @@
     if (det && det.id === it.id) { const cs = root.querySelector('#bx-cols'); if (cs) cs.innerHTML = colsHtml(); }
     const inB = S.items.reduce((a, r) => a + (r.f === sup && r.id === it.id && r.cc === cc && r.s === sz ? r.q : 0), 0);
     try { navigator.vibrate && navigator.vibrate(15); } catch (e) { /* niente */ }
-    const msg = `+${g.q} · ${it.n} · ${colNm(cat, col)}${sz === 'Pz' ? '' : ' · ' + sz} — nella scatola: ${inB}`;
+    const msg = `+${g.q} · ${it.n} · ${colNm(cat, col)}${sz === 'Pz' ? '' : ' · ' + sz} — nel carrello: ${inB}`;
     flashMsg(msg, false); beep(true);
     return { ok: true, msg };
   }
@@ -1145,7 +1282,7 @@
     }
     try { navigator.vibrate && navigator.vibrate(15); } catch (e) { /* niente */ }
     const msg = `${it.n} · ${col ? colNm(cat, col) : 'colore non nel catalogo'}${szOk ? (sz === 'Pz' ? '' : ' · ' + sz) + (GM === 'vista' ? ' · scrivi la quantità' : ' (' + qty[sz] + (sz === 'Pz' ? ' pz' : '') + ')') : sz ? ' · taglia ' + sz + ' non nel catalogo' : ''}`;
-    flashMsg(moved ? `${moved} ${moved === 1 ? 'pezzo messo' : 'pezzi messi'} nella scatola · ${msg}` : msg, !szOk && GM === 'cart'); beep(!(!szOk && GM === 'cart'));
+    flashMsg(moved ? `${moved} ${moved === 1 ? 'pezzo messo' : 'pezzi messi'} nel carrello · ${msg}` : msg, !szOk && GM === 'cart'); beep(!(!szOk && GM === 'cart'));
     return { ok: true, msg };
   }
   // v313: codice comando «Salva nella scatola e cerca il prossimo» (EAN-13 riservato, nessun prodotto lo usa)
@@ -1157,7 +1294,7 @@
     q = ''; const qi = root.querySelector('#bx-q');
     if (qi) { qi.value = ''; if (grp || cl) { grp = ''; cl = ''; list(); } setTimeout(() => { try { qi.focus({ preventScroll: true }); } catch (e) { qi.focus(); } }, 30); }
     try { navigator.vibrate && navigator.vibrate([15, 40, 15]); } catch (e) { /* niente */ }
-    const msg = n ? `${n} ${n === 1 ? 'pezzo salvato' : 'pezzi salvati'} nella scatola ${cName()} · spara il prossimo` : 'Pronto: spara il prossimo articolo';
+    const msg = n ? `${n} ${n === 1 ? 'pezzo salvato' : 'pezzi salvati'} ${nelC()} · spara il prossimo` : 'Pronto: spara il prossimo articolo';
     flashMsg(msg, false); beep('cmd');
     return { ok: true, msg };
   }
@@ -1201,7 +1338,7 @@
   function closeDet(force) {
     const n = det ? Object.values(qty).reduce((a, v) => a + (v || 0), 0) : 0;
     if (!force && n > 0 && root) {
-      ask(`Aggiungere ${n} ${n === 1 ? 'pezzo' : 'pezzi'} alla scatola ${cName()}?`, 'Li hai scritti ma non li hai ancora aggiunti.', 'Aggiungi').then(ok => { if (ok) addPending(); closeDet(true); });
+      ask(`Aggiungere ${n} ${n === 1 ? 'pezzo' : 'pezzi'} ${alC()}?`, 'Li hai scritti ma non li hai ancora aggiunti.', 'Aggiungi').then(ok => { if (ok) addPending(); closeDet(true); });
       return;
     }
     det = null; qty = {}; const o = root && root.querySelector('#bx-ov'); if (o) o.remove();
@@ -1226,7 +1363,7 @@
       </div>
       <div class="bx-df"><div class="t" id="bx-dsum"></div>
         <button type="button" class="bx-b" data-bx="dclose">Chiudi</button>
-        <button type="button" class="bx-b pri" data-bx="add">${ic('plus')}Aggiungi alla scatola ${cName()}</button></div>
+        <button type="button" class="bx-b pri" data-bx="add">${ic('plus')}Aggiungi ${alC()}</button></div>
     </div>`;
     updDetSum(); reBc();
   }
@@ -1292,7 +1429,7 @@
   }
   function pnItemsHtml(L) {
     L = L || npAll();
-    if (!L.length) return `<div class="bx-pne">${ic('box')}<b>Nessun prodotto salvato</b>Crea qui i prodotti che non sono in nessun catalogo né nel tuo inventario:<br>restano salvati e li ritrovi in ogni scatola.<br><button type="button" class="bx-b pri" data-bx="pnnew">${ic('plus')}Crea il primo prodotto</button></div>`;
+    if (!L.length) return `<div class="bx-pne">${ic('box')}<b>Nessun prodotto salvato</b>Crea qui i prodotti che non sono in nessun catalogo né nel tuo inventario:<br>restano salvati e li ritrovi in ogni carrello.<br><button type="button" class="bx-b pri" data-bx="pnnew">${ic('plus')}Crea il primo prodotto</button></div>`;
     const w = norm(pnQ).split(/\s+/).filter(Boolean), R = w.length ? L.filter(p => { const k = pnKey(p); return w.every(x => k.includes(x)); }) : L;
     if (!R.length) return `<div class="bx-pne"><b>Nessun prodotto trovato</b>Nessun prodotto salvato corrisponde a «${esc(pnQ)}».<br><button type="button" class="bx-b pri" data-bx="pnnewq">${ic('plus')}Crea «${esc(pnQ.trim().slice(0, 40))}»</button></div>`;
     return R.map(pnItemHtml).join('');
@@ -1302,13 +1439,13 @@
     const cds = [p.cf ? `<i><u>Cod.</u> ${esc(p.cf)}</i>` : '', p.ci ? `<i><u>Int.</u> ${esc(p.ci)}</i>` : '', p.e ? `<i>${ic('bar')}${esc(p.e)}</i>` : '', p.tg && p.tg.length ? `<i><u>Taglie</u> ${esc(p.tg.join(' · '))}</i>` : ''].join('');
     return `<div class="bx-pni${on ? ' on' : ''}${pnHit === p.id ? ' hit' : ''}" data-pn="${esc(p.id)}">
       <button type="button" class="bx-pnh" data-bxpn="${esc(p.id)}" aria-expanded="${on}"><span class="ico">${ic('box')}</span>
-        <span class="t"><b>${esc(p.n)}</b><em class="bx-pnb" data-pnk="${esc(p.id)}">${k ? `${k} nella scatola` : ''}</em>${p.f || p.c ? `<small>${esc([p.f, p.c].filter(Boolean).join(' · '))}</small>` : ''}${cds ? `<span class="bx-cds">${cds}</span>` : ''}${p.nt && !on ? `<span class="nt">${esc(p.nt)}</span>` : ''}</span>
+        <span class="t"><b>${esc(p.n)}</b><em class="bx-pnb" data-pnk="${esc(p.id)}">${k ? `${k} nel carrello` : ''}</em>${p.f || p.c ? `<small>${esc([p.f, p.c].filter(Boolean).join(' · '))}</small>` : ''}${cds ? `<span class="bx-cds">${cds}</span>` : ''}${p.nt && !on ? `<span class="nt">${esc(p.nt)}</span>` : ''}</span>
         ${ic('chev', 'bx-i chv')}</button>
       ${on ? pnAddHtml(p) : ''}</div>`;
   }
   const pnCell = (s, lab) => `<div class="bx-pnc${pnQty[s] ? ' has' : ''}"><span>${esc(lab || s)}</span><div class="bx-step"><button type="button" data-bxpnq="${esc(s)}" data-d="-1" aria-label="Meno">${MINUS}</button><input type="number" inputmode="numeric" min="0" data-bxpnqi="${esc(s)}" value="${pnQty[s] || ''}" placeholder="0" aria-label="Pezzi ${esc(lab || s)}" enterkeyhint="done"><button type="button" data-bxpnq="${esc(s)}" data-d="1" aria-label="Più">${PLUS}</button></div></div>`;
   const pnGrid = sz => `<div class="bx-png">${sz.map(s => pnCell(s, s === 'Pz' ? 'Pezzi' : s)).join('')}</div>`;
-  const pnAddLab = () => { const n = pnTot(); return n ? `Aggiungi ${n} ${n === 1 ? 'pezzo' : 'pezzi'} alla scatola ${cName()}` : `Aggiungi alla scatola ${cName()}`; };
+  const pnAddLab = () => { const n = pnTot(); return n ? `Aggiungi ${n} ${n === 1 ? 'pezzo' : 'pezzi'} ${alC()}` : `Aggiungi ${alC()}`; };
   function pnAddHtml(p) {
     return `<div class="bx-pna">${p.nt ? `<p class="nt">${esc(p.nt)}</p>` : ''}${pnGrid(npSizes(p))}
       <div class="bx-pnf">${npCanEd(p) ? `<button type="button" class="bx-b gh" data-bxpne="${esc(p.id)}">${ic('pen')}Modifica</button>` : ''}<span class="sp"></span><button type="button" class="bx-b pri" data-bxpnadd="${esc(p.id)}"${pnTot() ? '' : ' disabled'}>${ic('plus')}<span>${pnAddLab()}</span></button></div></div>`;
@@ -1318,7 +1455,7 @@
     const d = pnDr || (pnDr = PN0()), ed = !!pnEd, unk = unkFresh(), fs = [...new Set([...SUP.filter(s => s.file).map(s => s.n), ...npAll().map(p => p.f).filter(Boolean)])].sort((a, b) => a.localeCompare(b, 'it'));
     const o = '<span class="o"> · facoltativo</span>';
     return `<form class="bx-fc" id="bx-pnf" autocomplete="off" novalidate>
-      <h3>${ed ? 'Modifica prodotto' : 'Nuovo prodotto'}</h3><p>${ed ? 'Le modifiche valgono anche per le righe della scatola in preparazione; le scatole già stampate restano come sono.' : 'Per i prodotti che non sono in nessun catalogo né nel tuo inventario. Resta salvato in «Prodotti salvati» e lo riusi in ogni scatola.'}</p>
+      <h3>${ed ? 'Modifica prodotto' : 'Nuovo prodotto'}</h3><p>${ed ? 'Le modifiche valgono anche per le righe del carrello in uso; i carrelli già chiusi restano come sono.' : 'Per i prodotti che non sono in nessun catalogo né nel tuo inventario. Resta salvato in «Prodotti salvati» e lo riusi in ogni scatola.'}</p>
       <div class="bx-fg">
         <label class="bx-f w">Nome prodotto<input name="n" maxlength="120" value="${esc(d.n)}" placeholder="es. Cassetta portautensili 22 pollici" enterkeyhint="next" required></label>
         <label class="bx-f">Fornitore<input name="f" list="bx-dl-f" maxlength="60" value="${esc(d.f)}" placeholder="es. Würth" enterkeyhint="next"></label>
@@ -1330,19 +1467,19 @@
         <label class="bx-f w"><span>Note del prodotto${o}</span><textarea name="nt" rows="2" maxlength="500" placeholder="Dettagli utili: misure, materiale, dove si trova, a cosa serve…">${esc(d.nt)}</textarea></label>
       </div>
       <div id="bx-pnu">${unk && !d.e ? `<button type="button" class="bx-unk" data-bx="pnunk">${ic('bar')}<span>Usa l'ultimo codice letto e non trovato: <b>${esc(unk)}</b></span></button>` : ''}</div>
-      ${ed ? '' : `<div class="bx-sec"><h4>Pezzi da mettere nella scatola ${esc(cName())}<em>facoltativo</em></h4><div id="bx-pnqf">${pnGrid(tgList(d.tg).length ? tgList(d.tg) : ['Pz'])}</div></div>`}
+      ${ed ? '' : `<div class="bx-sec"><h4>Pezzi da mettere ${esc(nelC())}<em>facoltativo</em></h4><div id="bx-pnqf">${pnGrid(tgList(d.tg).length ? tgList(d.tg) : ['Pz'])}</div></div>`}
       <div class="bx-fa">${ed && npCanEd(npGet(pnEd)) ? `<button type="button" class="bx-b gh dan" data-bx="pndel">${ic('trash')}Elimina</button>` : ''}<span class="sp" style="flex:1"></span><button type="button" class="bx-b" data-bx="pncancel">Annulla</button><button type="submit" class="bx-b pri" id="bx-pnsub">${pnSubLab()}</button></div>
       <datalist id="bx-dl-f">${fs.map(x => `<option value="${esc(x)}">`).join('')}</datalist>
       <datalist id="bx-dl-c">${S.cols.map(x => `<option value="${esc(x)}">`).join('')}</datalist>
     </form>`;
   }
-  const pnSubLab = () => { if (pnEd) return 'Salva le modifiche'; const n = pnTot(); return n ? `Salva e aggiungi ${n} ${n === 1 ? 'pezzo' : 'pezzi'} alla scatola ${cName()}` : 'Salva il prodotto'; };
+  const pnSubLab = () => { if (pnEd) return 'Salva le modifiche'; const n = pnTot(); return n ? `Salva e aggiungi ${n} ${n === 1 ? 'pezzo' : 'pezzi'} ${alC()}` : 'Salva il prodotto'; };
   function pnLabels() {
     if (!root) return;
     const s = root.querySelector('#bx-pnsub'); if (s) s.textContent = pnSubLab();
     root.querySelectorAll('[data-bxpnadd]').forEach(b => { b.disabled = !pnTot(); const sp = b.querySelector('span'); if (sp) sp.textContent = pnAddLab(); });
   }
-  function pnBadges() { if (!root) return; root.querySelectorAll('[data-pnk]').forEach(e => { const k = npIn(e.dataset.pnk); e.textContent = k ? `${k} nella scatola` : ''; }); }
+  function pnBadges() { if (!root) return; root.querySelectorAll('[data-pnk]').forEach(e => { const k = npIn(e.dataset.pnk); e.textContent = k ? `${k} nel carrello` : ''; }); }
   // ridisegno della sola Linea libera (top = torna in cima; sel = campo da attivare)
   function reFree(top, sel) {
     if (!root || sup !== 'libera') return; const sc = root.querySelector('#bx-scroll'); if (!sc) return;
@@ -1367,11 +1504,11 @@
   function pnAdd(id) {
     const p = npGet(id); if (!p) { toast('Prodotto non trovato: forse è stato eliminato'); rePnList(); return; }
     const sz = npSizes(p), rows = sz.map(s => [s, pnQty[s] || 0]).filter(r => r[1] > 0);
-    if (!rows.length) { toast('Scrivi quanti pezzi mettere nella scatola'); const i = root.querySelector(`.bx-pni[data-pn="${CSS.escape(id)}"] [data-bxpnqi]`); if (i) i.focus(); return; }
+    if (!rows.length) { toast('Scrivi quanti pezzi mettere nel carrello'); const i = root.querySelector(`.bx-pni[data-pn="${CSS.escape(id)}"] [data-bxpnqi]`); if (i) i.focus(); return; }
     rows.forEach(([s, q2]) => addRow(npRow(p, s, q2))); save(); reSide();
     const k = rows.reduce((a, r) => a + r[1], 0);
     try { navigator.vibrate && navigator.vibrate(12); } catch (e) { /* niente */ }
-    toast(`${k} ${k === 1 ? 'pezzo' : 'pezzi'} di «${p.n}» nella scatola ${cName()}`);
+    toast(`${k} ${k === 1 ? 'pezzo' : 'pezzi'} di «${p.n}» ${nelC()}`);
     pnQty = {}; pnOpen = ''; pnHit = id; rePnList(); pnHit = '';
   }
   // legge il modulo e salva il prodotto (e le quantità nella scatola, se scritte)
@@ -1406,7 +1543,7 @@
     if (old || k) { save(); reSide(); }
     if (lastUnk && p.e && lastUnk.code === p.e) lastUnk = null;
     try { navigator.vibrate && navigator.vibrate(12); } catch (e) { /* niente */ }
-    toast(old ? `«${p.n}» aggiornato` : k ? `«${p.n}» salvato · ${k} ${k === 1 ? 'pezzo' : 'pezzi'} nella scatola ${cName()}` : `«${p.n}» salvato nei prodotti`);
+    toast(old ? `«${p.n}» aggiornato` : k ? `«${p.n}» salvato · ${k} ${k === 1 ? 'pezzo' : 'pezzi'} ${nelC()}` : `«${p.n}» salvato nei prodotti`);
     pnEd = null; pnDr = null; pnQty = {}; pnOpen = ''; pnQ = ''; lv = 'np'; try { localStorage.setItem(LV_KEY, lv); } catch (e) { /* niente */ }
     pnHit = id; reFree(true); pnHit = '';
     const it = root.querySelector(`.bx-pni[data-pn="${CSS.escape(id)}"]`); if (it) try { it.scrollIntoView({ block: 'nearest' }); } catch (e) { /* niente */ }
@@ -1416,7 +1553,7 @@
     const g = gun(), sz = npSizes(p);
     if (g.m === 'cart' && sz.length === 1) {
       addRow(npRow(p, sz[0], g.q)); save(); reSide();
-      const msg = `+${g.q} · ${p.n}${sz[0] === 'Pz' ? '' : ' · ' + sz[0]} — nella scatola: ${npIn(p.id)}`;
+      const msg = `+${g.q} · ${p.n}${sz[0] === 'Pz' ? '' : ' · ' + sz[0]} — nel carrello: ${npIn(p.id)}`;
       try { navigator.vibrate && navigator.vibrate(15); } catch (e) { /* niente */ }
       flashMsg(msg, false); beep(true); return { ok: true, msg };
     }
@@ -1431,20 +1568,20 @@
     if (it) { try { it.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (e) { /* niente */ } const i = it.querySelector('[data-bxpnqi]'); if (i) setTimeout(() => { try { i.focus({ preventScroll: true }); i.select(); } catch (e) { /* niente */ } }, 60); }
     const msg = `${p.n}${sz.length > 1 ? ' · scegli la taglia e scrivi i pezzi' : g.m === 'vista' ? ' · scrivi la quantità' : ' (' + (pnQty[sz[0]] || 0) + ' pz)'}`;
     try { navigator.vibrate && navigator.vibrate(15); } catch (e) { /* niente */ }
-    flashMsg(moved ? `${moved} ${moved === 1 ? 'pezzo messo' : 'pezzi messi'} nella scatola · ${msg}` : msg, false); beep(true);
+    flashMsg(moved ? `${moved} ${moved === 1 ? 'pezzo messo' : 'pezzi messi'} nel carrello · ${msg}` : msg, false); beep(true);
     return { ok: true, msg };
   }
 
   function rowFormHtml() {
     return `<form class="bx-fc" id="bx-free" autocomplete="off">
-      <h3>Riga veloce</h3><p>Una riga scritta al volo, solo per questa scatola (non resta nei prodotti salvati): scrivi prodotto e colore, poi una riga per ogni taglia.</p>
+      <h3>Riga veloce</h3><p>Una riga scritta al volo, solo per questo carrello (non resta nei prodotti salvati): scrivi prodotto e colore, poi una riga per ogni taglia.</p>
       <div class="bx-fg">
         <label class="bx-f w">Prodotto<input name="n" list="bx-dl-n" required placeholder="es. Pantalone multitasche" enterkeyhint="next"></label>
         <label class="bx-f">Colore<input name="c" list="bx-dl-c" placeholder="es. Blu navy" enterkeyhint="next"></label>
         <label class="bx-f"><span>Codice <span style="color:var(--muted,#8a8a93);font-weight:400">(facoltativo)</span></span><input name="cod" placeholder="es. PT-204" enterkeyhint="next"></label>
       </div>
       <div class="bx-sl"><div class="bx-sl-h"><span>Taglia</span><span>Pezzi</span><span></span></div><div id="bx-sl">${slHtml()}</div></div>
-      <div class="bx-fa"><button type="button" class="bx-b" data-bx="slAdd">${ic('plus')}Aggiungi taglia</button><button type="submit" class="bx-b pri" id="bx-fsub">Aggiungi alla scatola ${cName()}</button></div>
+      <div class="bx-fa"><button type="button" class="bx-b" data-bx="slAdd">${ic('plus')}Aggiungi taglia</button><button type="submit" class="bx-b pri" id="bx-fsub">Aggiungi ${alC()}</button></div>
       <datalist id="bx-dl-n">${S.names.map(x => `<option value="${esc(x)}">`).join('')}</datalist>
       <datalist id="bx-dl-c">${S.cols.map(x => `<option value="${esc(x)}">`).join('')}</datalist>
     </form>`;
@@ -1458,9 +1595,9 @@
   function sheetHtml(box) {
     const G = groups(box.items), n = tot(box.items), sups = [...new Set(G.map(gSup))].join(' · ');
     return `<!doctype html><html lang="it"><head><meta charset="utf-8"><title>${fileName(box)}</title><style>${PCSS}</style></head><body><div class="bd" id="bd"><div id="pg">
-      <div class="h"><div class="l"><div><div class="k">Inventario · contenuto scatola</div><div class="sp">${esc(sups)}</div></div>
+      <div class="h"><div class="l"><div><div class="k">Inventario · contenuto carrello</div><div class="sp">${box.nm ? `<b>${esc(box.nm)}</b> · ` : ''}${esc(sups)}</div></div>
         <div class="m"><div>Pezzi<b>${n}</b></div><div>Articoli<b>${G.length}</b></div><div>Data<b>${fmtD(box.t || Date.now())}</b></div></div></div>
-        ${box.ti ? `<div class="r tt"><small>SCATOLA</small><b class="${box.ti.length > 34 ? 'l3' : box.ti.length > 18 ? 'l2' : ''}">${esc(box.ti)}</b></div>` : `<div class="r"><small>SCATOLA N.</small><b>${box.n}</b></div>`}</div>
+        ${box.ti ? `<div class="r tt"><small>SCATOLA</small><b class="${box.ti.length > 34 ? 'l3' : box.ti.length > 18 ? 'l2' : ''}">${esc(box.ti)}</b></div>` : `<div class="r"><small>CARRELLO N.</small><b>${box.n}</b></div>`}</div>
       ${pNotes(box).map(x => `<div class="nt" style="border-color:${ncHex(x.c)};background:rgb(${ncTint(x.c, 0.14).join(',')})">${esc(x.t)}</div>`).join('')}
       <div id="tb">${tablesHtml(G, n, bName(box), 1)}</div>
       <div class="f"><span>${esc(bLabel(box))} · ${G.length} articoli · ${n} pezzi</span><span>Stampato il ${new Date().toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' })}</span></div></div></div></body></html>`;
@@ -1471,7 +1608,7 @@
   const TH = '<thead><tr><th>Nome prodotto</th><th>Colore</th><th class="s">Taglia</th><th class="q">Quantità</th></tr></thead>';
   const THC = '<thead><tr><th>Nome prodotto</th><th>Colore</th><th>Taglia e quantità</th><th class="q">Totale</th></tr></thead>';
   function tablesHtml(G, n, bn, cols, cmp) {
-    const foot = `<tfoot><tr><td colspan="3">Totale pezzi nella scatola ${bn}</td><td class="q">${n}</td></tr></tfoot>`, th = cmp ? THC : TH, rows = cmp ? rowsC : rowsHtml;
+    const foot = `<tfoot><tr><td colspan="3">Totale pezzi · carrello ${bn}</td><td class="q">${n}</td></tr></tfoot>`, th = cmp ? THC : TH, rows = cmp ? rowsC : rowsHtml;
     if (cols < 2) return `<table${cmp ? ' class="cmp"' : ''}>${th}<tbody>${rows(G)}</tbody>${foot}</table>`;
     const w = g => (cmp ? 1 + Math.floor(g.rows.length / 6) : g.rows.length), tr = G.reduce((a, g) => a + w(g), 0), parts = []; let cur = [], acc = 0;
     G.forEach(g => { cur.push(g); acc += w(g); if (acc >= tr * (parts.length + 1) / cols && parts.length < cols - 1) { parts.push(cur); cur = []; } });
@@ -1529,7 +1666,7 @@
       doc.setDrawColor(0); doc.setLineWidth(0.8); doc.roundedRect(M, y, W, H, 2.5, 2.5, 'S');
       doc.setFillColor(0); doc.roundedRect(M + W - BW, y, BW, H, 2.5, 2.5, 'F'); doc.rect(M + W - BW, y, 4, H, 'F');
       doc.setTextColor(255); font('bold', H >= 30 ? 9 : 7.5);
-      doc.text(box.ti ? 'SCATOLA' : 'SCATOLA N.', M + W - BW / 2, y + (H >= 30 ? 7.5 : 6), { align: 'center', charSpace: 0.9 });
+      doc.text(box.ti ? 'SCATOLA' : 'CARRELLO N.', M + W - BW / 2, y + (H >= 30 ? 7.5 : 6), { align: 'center', charSpace: 0.9 });
       if (box.ti) {
         // titolo: il carattere più grande che sta nel riquadro, al massimo 3 righe
         const top = y + (H >= 30 ? 10 : 8), avail = H - (top - y) - 2.5; let tf = H >= 30 ? 32 : H >= 24 ? 26 : 20, lines;
@@ -1542,8 +1679,8 @@
         font('bold', nf); doc.text(nt, M + W - BW / 2, y + H - (H >= 30 ? 4.5 : 3), { align: 'center' });
       }
       doc.setTextColor(0); const L = M + 5, sc = H >= 30 ? 1 : H >= 24 ? 0.85 : 0.72;
-      font('bold', 8.5 * sc); doc.text('INVENTARIO · CONTENUTO SCATOLA', L, y + 7 * sc + 0.5, { charSpace: 0.7 * sc });
-      font('normal', 10 * sc); doc.text(pt(sups), L, y + 12.5 * sc + 0.5);
+      font('bold', 8.5 * sc); doc.text('INVENTARIO · CONTENUTO CARRELLO', L, y + 7 * sc + 0.5, { charSpace: 0.7 * sc });
+      font('normal', 10 * sc); doc.text(pt((box.nm ? box.nm + ' - ' : '') + sups), L, y + 12.5 * sc + 0.5);
       const mx = [['PEZZI', String(n)], ['ARTICOLI', String(G.length)], ['DATA', fmtD(box.t || Date.now())]]; let x = L;
       mx.forEach(([k, v]) => { font('normal', 6.5 * sc); doc.setTextColor(70); doc.text(k, x, y + H - 10 * sc, { charSpace: 0.5 * sc }); doc.setTextColor(0); font('bold', 15 * sc); doc.text(v, x, y + H - 4 * sc); x += Math.max(tw(v, 'bold', 15 * sc), tw(k, 'normal', 6.5 * sc)) + 9 * sc; });
       return H;
@@ -1598,7 +1735,7 @@
       });
       if (last) {
         const tfs = Math.max(5, fs * 0.95), h = tfs * PTMM + pad * 2 + 1;
-        if (!dry) { doc.setDrawColor(0); doc.setLineWidth(0.45); doc.line(x, yy, x + w, yy); font('bold', tfs); doc.text(pt(`Totale pezzi nella scatola ${bName(box)}`), cx(0), yy + pad + 1 + tfs * PTMM * 0.82); font('bold', tfs * 1.15); doc.text(String(n), X[4] - 1.2, yy + pad + 1 + tfs * PTMM * 0.82, { align: 'right' }); }
+        if (!dry) { doc.setDrawColor(0); doc.setLineWidth(0.45); doc.line(x, yy, x + w, yy); font('bold', tfs); doc.text(pt(`Totale pezzi - carrello ${bName(box)}`), cx(0), yy + pad + 1 + tfs * PTMM * 0.82); font('bold', tfs * 1.15); doc.text(String(n), X[4] - 1.2, yy + pad + 1 + tfs * PTMM * 0.82, { align: 'right' }); }
         yy += h;
       } else if (!dry) { doc.setDrawColor(0); doc.setLineWidth(0.3); doc.line(x, yy, x + w, yy); }
       return yy - y;
@@ -1662,7 +1799,7 @@
       }
     }
     openTab();
-    toast(`Foglio della scatola ${bName(box)} aperto: stampalo da lì`);
+    toast(`Foglio del carrello ${bName(box)} aperto: stampalo da lì`);
     if (after) after();
   }
   function printBox(box, after) {
@@ -1691,62 +1828,53 @@
     setTimeout(() => { try { w.focus(); w.print(); } catch (e) { /* stampa non disponibile */ } setTimeout(fin, 800); }, 30);
   }
   function remember(box) {
-    const v = { n: box.n, t: box.t || Date.now(), items: slim(box.items), notes: box.notes || [], by: C.who || '', u: Date.now() }; if (box.ti) v.ti = box.ti;
-    if (DB()) { if (!dbPut('box:' + box.n, v)) toast('Il tuo accesso non permette di salvare le scatole nel gestionale: restano su questo dispositivo'); }
+    const v = { n: box.n, t: box.t || Date.now(), items: slim(box.items), notes: box.notes || [], by: C.who || '', u: Date.now() }; if (box.ti) v.ti = box.ti; if (box.nm) v.nm = box.nm;
+    if (DB()) { if (!dbPut('box:' + box.n, v)) toast('Il tuo accesso non permette di salvare i carrelli nel gestionale: restano su questo dispositivo'); }
     S.hist = S.hist.filter(h => h.n !== box.n); S.hist.push(canW() ? v : Object.assign({}, v, { u: 0 }));
     if (S.hist.length > 400) S.hist = S.hist.slice(-400);
     if (DB() && canW()) syncHist();
   }
 
-  /* ---------- scatole stampate: modifica ed eliminazione ---------- */
+  /* ---------- v337: chiudere (stampa), riaprire un carrello chiuso, eliminare ---------- */
+  function closeCart(print) {
+    if (!S.cid || !S.items.length) return;
+    const old = S.ed ? S.hist.find(h => String(h.n) === String(S.ed)) : null;
+    const box = { n: S.n, t: S.ed ? ((old && old.t) || S.ct || Date.now()) : Date.now(), items: JSON.parse(JSON.stringify(S.items)), notes: JSON.parse(JSON.stringify(S.notes || [])) };
+    if (String(S.nm || '').trim()) box.nm = S.nm.trim();
+    // una vecchia scatola con titolo riaperta diventa un carrello numerato: la versione con titolo si toglie
+    if (isTid(S.ed)) { if (DB()) dbDel(['box:' + S.ed]); S.hist = S.hist.filter(h => h.n !== S.ed); }
+    remember(box);
+    const wasEd = !!S.ed; cartDel(S.cid); resetCur(); saveLocal();
+    view = 'carts'; ctab = 'open'; reSide(); refreshBadges();
+    const msg = `Carrello ${box.n} ${wasEd ? 'aggiornato' : 'chiuso'} · lo trovi in «Chiusi»`;
+    if (print) printBox(box, () => toast(msg)); else toast(msg);
+  }
   async function editBox(i) {
     const h = S.hist[i]; if (!h) return;
-    if (S.edit && S.edit.n === h.n) { view = 'box'; reSide(); return; }
-    if (S.items.length && !S.edit) {
-      const ok = await ask(`Modificare la scatola ${bName(h)}?`, `La scatola ${cName()} che stai preparando (${tot(S.items)} pezzi) resta da parte e torna quando hai finito.`, 'Modifica');
-      if (!ok) return;
-    }
-    const back = S.edit ? S.edit.back : { n: S.n, mode: S.mode, ti: S.ti, tid: S.tid, items: S.items, notes: S.notes || [] };
-    S.edit = { n: h.n, t: h.t, ti: h.ti || '', back };
-    if (isTid(h.n)) { S.mode = 'tit'; S.ti = h.ti || ''; S.tid = h.n; } else { S.mode = 'num'; S.n = h.n; }
-    S.items = JSON.parse(JSON.stringify(h.items)); S.notes = JSON.parse(JSON.stringify(h.notes || [])); noteEd = null; view = 'box'; saveNow(); reSide();
+    const ex = cartsAll().find(c => String(c.ed) === String(h.n));
+    if (ex) { if (ex.id === S.cid) { view = 'box'; reSide(); return; } takeCart(ex.id); return; }
+    const prev = S.cid && (S.items.length || (S.notes || []).length) ? S.n : 0;
+    releaseCart();
+    S.cid = newId(); S.ct = h.t || Date.now(); S.ed = h.n; S.n = isTid(h.n) ? nextN() : +h.n; S.nm = h.nm || h.ti || '';
+    S.items = JSON.parse(JSON.stringify(h.items)); S.notes = JSON.parse(JSON.stringify(h.notes || [])); S.cw = 0; S.take = Date.now(); S.at = 0; draftLast = ''; noteEd = null;
+    cartWrite(true); saveLocal(); view = 'box'; reSide(); refreshBadges();
     if (window.matchMedia('(max-width:760px)').matches) { mob = true; root.classList.add('mob'); }
-    toast(`Modifica la scatola ${bName(h)}, poi salva o ristampa`);
-  }
-  function endEdit() {
-    const b = S.edit && S.edit.back; S.edit = null;
-    if (b) { S.n = b.n; S.mode = b.mode === 'tit' ? 'tit' : 'num'; S.ti = b.ti || ''; S.tid = b.tid || ''; S.items = b.items || []; S.notes = b.notes || []; } noteEd = null;
-    saveNow(); reSide();
+    toast(`Carrello ${S.n} riaperto: modifica o aggiungi, poi «Stampa e chiudi»${prev ? ` · il ${prev} resta aperto` : ''}`);
   }
   async function delBox(i) {
     const h = S.hist[i]; if (!h) return;
-    const ok = await ask(`Eliminare la scatola ${bName(h)}?`, `${tot(h.items)} pezzi · ${groups(h.items).length} articoli. Non si può annullare.`, 'Elimina', true);
+    const ok = await ask(`Eliminare il carrello ${bName(h)}?`, `${tot(h.items)} pezzi · ${groups(h.items).length} articoli. Non si può annullare.`, 'Elimina', true);
     if (!ok) return;
     if (DB()) dbDel(['box:' + h.n]);
     const k = S.hist.indexOf(h); if (k >= 0) S.hist.splice(k, 1);
-    if (S.edit && S.edit.n === h.n) { endEdit(); }
-    saveNow(); reSide(); toast(`Scatola ${bName(h)} eliminata`);
-  }
-  // senza titolo non si stampa: porta il cursore sul campo
-  function needTitle() {
-    if (String(S.ti || '').trim()) return true;
-    if (window.matchMedia('(max-width:760px)').matches && !mob) { mob = true; root.classList.add('mob'); reSide(); }
-    const t = root && root.querySelector('#bx-ti'); if (t) { t.focus(); t.classList.remove('bad'); void t.offsetWidth; t.classList.add('bad'); }
-    toast('Scrivi il titolo della scatola'); return false;
-  }
-  // v326: passa da «con numero» a «con titolo» (e viceversa). Il numero resta in serbo per le scatole numerate.
-  function setMode(m) {
-    if (S.edit) { toast('Stai modificando una scatola stampata: salva o annulla prima'); return; }
-    if (m === S.mode) return;
-    S.mode = m; if (m === 'tit' && !S.tid) S.tid = newTid();
-    saveNow(); reSide();
-    if (m === 'tit') setTimeout(() => { const t = root && root.querySelector('#bx-ti'); if (t && !S.ti) t.focus(); }, 30);
+    if (String(S.ed) === String(h.n)) { S.ed = 0; saveNow(); }
+    saveLocal(); reSide(); toast(`Carrello ${bName(h)} eliminato`);
   }
   // nomi nei pulsanti «Aggiungi alla scatola …» mentre si scrive il titolo (senza ridisegnare il pannello)
   function reNames() {
     if (!root) return;
-    const a = root.querySelector('[data-bx="add"]'); if (a) a.lastChild.textContent = `Aggiungi alla scatola ${cName()}`;
-    const fb = root.querySelector('#bx-fsub'); if (fb) fb.textContent = `Aggiungi alla scatola ${cName()}`;
+    const a = root.querySelector('[data-bx="add"]'); if (a) a.lastChild.textContent = `Aggiungi ${alC()}`;
+    const fb = root.querySelector('#bx-fsub'); if (fb) fb.textContent = `Aggiungi ${alC()}`;
     pnLabels(); pnBadges();
     const m = root.querySelector('#bx-mbar'); if (m) m.innerHTML = mbarHtml();
   }
@@ -1756,9 +1884,10 @@
     if (!root) return;
     const r = root.querySelector('#bx-r'); if (r) { const sc = r.querySelector('.bx-rows'), top = sc ? sc.scrollTop : 0; r.innerHTML = sideHtml(); const s2 = r.querySelector('.bx-rows'); if (s2) s2.scrollTop = top; }
     const m = root.querySelector('#bx-mbar'); if (m) m.innerHTML = mbarHtml();
-    const fb = root.querySelector('#bx-fsub'); if (fb) fb.textContent = `Aggiungi alla scatola ${cName()}`;
+    const fb = root.querySelector('#bx-fsub'); if (fb) fb.textContent = `Aggiungi ${alC()}`;
+    const a = root.querySelector('[data-bx="add"]'); if (a) a.lastChild.textContent = `Aggiungi ${alC()}`;
     pnLabels(); pnBadges();
-    const hn = root.querySelector('#bx-hn'); if (hn) hn.textContent = S.hist.length ? ` · ${S.hist.length}` : '';
+    const hn = root.querySelector('#bx-hn'); if (hn) hn.textContent = cartCountTxt();
     refreshBadges();
   }
   // + / − su una riga: cambia solo i numeri, la lista non si ridisegna (foto ferme)
@@ -1775,7 +1904,13 @@
     const mt = root.querySelector('#bx-mbt'); if (mt) mt.textContent = `${tot(S.items)} pezzi · ${groups(S.items).length} articoli`;
     refreshBadges();
   }
-  function setNum(v) { if (S.edit) { toast('Stai modificando una scatola stampata: salva o annulla prima'); reSide(); return; } S.n = Math.max(1, parseInt(v, 10) || 1); save(); reSide(); const a = root && root.querySelector('[data-bx="add"]'); if (a) a.lastChild.textContent = `Aggiungi alla scatola ${cName()}`; }
+  function setNum(v, dir) {
+    if (S.ed) { reSide(); return; }
+    let n = Math.max(1, parseInt(v, 10) || 1);
+    if (dir) { let g = 0; while (numUsed(n) && n > 0 && g++ < 999) n += dir; if (n < 1) { reSide(); return; } }
+    if (numUsed(n)) { toast(`Il numero ${n} è già di un altro carrello`); reSide(); return; }
+    S.n = n; save(); reSide();
+  }
 
   /* ---------- eventi ---------- */
   function onClick(e) {
@@ -1798,6 +1933,10 @@
     if (d.bxgdel) { S.items = S.items.filter(x => gKey(x) !== d.bxgdel); save(); reSide(); return; }
     if (d.bxhp) { const h = S.hist[+d.bxhp]; if (h) printBox(h); return; }
     if (d.bxho) { editBox(+d.bxho); return; }
+    if (d.bxtake) { takeCart(d.bxtake); return; }
+    if (d.bxcd) { delCart(d.bxcd); return; }
+    if (d.bxcv) { cOpen = cOpen === d.bxcv ? '' : d.bxcv; reSide(); return; }
+    if (d.bxct) { ctab = d.bxct; cOpen = ''; reSide(); return; }
     if (d.bxhd) { delBox(+d.bxhd); return; }
     if (d.bxne != null) { const i = +d.bxne, x = (S.notes || [])[i]; if (!x) return; noteEd = i; noteDr = { t: x.t, c: x.c, p: !!x.p }; reNotes(true); return; }
     if (d.bxnc) { noteRead(); if (noteDr) noteDr.c = d.bxnc; reNotes(true); return; }
@@ -1811,7 +1950,7 @@
     switch (d.bx) {
       case 'pnnew': case 'pnnewq': pnEd = null; pnDr = PN0(); if (d.bx === 'pnnewq') pnDr.n = pnQ.trim().slice(0, 120); pnQty = {}; lv = 'new'; try { localStorage.setItem(LV_KEY, lv); } catch (x) { /* niente */ } reFree(true, '[name="n"]'); break;
       case 'pncancel': pnEd = null; pnDr = null; pnQty = {}; lv = 'np'; try { localStorage.setItem(LV_KEY, lv); } catch (x) { /* niente */ } reFree(true); break;
-      case 'pndel': { const p = npGet(pnEd); if (!p) return; const k = npIn(p.id); ask(`Eliminare «${p.n}»?`, `Lo tolgo dai prodotti salvati.${k ? ` I ${k} pezzi già nella scatola restano.` : ''} Le scatole stampate non cambiano.`, 'Elimina', true).then(ok => { if (!ok) return; npDel(p.id); pnEd = null; pnDr = null; pnQty = {}; lv = 'np'; reFree(true); toast(`«${p.n}» eliminato dai prodotti`); }); break; }
+      case 'pndel': { const p = npGet(pnEd); if (!p) return; const k = npIn(p.id); ask(`Eliminare «${p.n}»?`, `Lo tolgo dai prodotti salvati.${k ? ` I ${k} pezzi già nel carrello restano.` : ''} I carrelli chiusi non cambiano.`, 'Elimina', true).then(ok => { if (!ok) return; npDel(p.id); pnEd = null; pnDr = null; pnQty = {}; lv = 'np'; reFree(true); toast(`«${p.n}» eliminato dai prodotti`); }); break; }
       case 'pnunk': { const e0 = unkFresh(), i = root.querySelector('#bx-pnf [name="e"]'); if (e0 && i) { i.value = e0; i.classList.remove('bad'); if (pnDr) pnDr.e = e0; } const u = root.querySelector('#bx-pnu'); if (u) u.innerHTML = ''; break; }
       case 'pnscan': scanCamera({ title: 'Codice a barre del prodotto', hint: 'Inquadra il codice a barre del prodotto', multi: false, onCode: c => { const i = root && root.querySelector('#bx-pnf [name="e"]'); if (!i) return { ok: false, msg: 'Modulo chiuso' }; i.value = String(c).replace(/\D/g, ''); i.classList.remove('bad'); if (pnDr) pnDr.e = i.value; const u = root.querySelector('#bx-pnu'); if (u) u.innerHTML = ''; return { ok: true, msg: 'Codice inserito' }; } }); break;
       case 'close': close(); break;
@@ -1826,40 +1965,27 @@
       case 'pkclose': root.querySelectorAll('.bx-pk').forEach(x => x.remove()); break;
       case 'groups': grp = ''; q = ''; cl = ''; { const qi = root.querySelector('#bx-q'); if (qi) qi.value = ''; } list(); break;
       case 'more': lim += 30; list(true); break;
-      case 'hist': view = view === 'hist' ? 'box' : 'hist'; if (view === 'hist' && window.matchMedia('(max-width:760px)').matches) { mob = true; root.classList.add('mob'); } reSide(); break;
+      case 'carts': view = view === 'carts' && S.cid ? 'box' : 'carts'; if (view === 'carts') { ctab = 'open'; cOpen = ''; } if (window.matchMedia('(max-width:760px)').matches) { mob = true; root.classList.add('mob'); } reSide(); break;
+      case 'cartback': view = 'box'; reSide(); break;
+      case 'newcart': newCartUi(); break;
       case 'mob': mob = !mob; view = 'box'; root.classList.toggle('mob', mob); reSide(); break;
-      case 'mnum': setMode('num'); break;
-      case 'mtit': setMode('tit'); break;
-      case 'nm': setNum(S.n - 1); break;
-      case 'np': setNum(S.n + 1); break;
+      case 'nm': setNum(S.n - 1, -1); break;
+      case 'np': setNum(S.n + 1, 1); break;
       case 'dclose': closeDet(); break;
       case 'slAdd': fr.push({ s: '', q: '' }); redrawSl(true); break;
-      case 'clear': ask(`Svuotare la scatola ${cName()}?`, `Tolgo tutti gli articoli (${tot(S.items)} pezzi)${(S.notes || []).length ? ' e le note' : ''}. Le scatole già stampate restano.`, 'Svuota', true).then(ok => { if (!ok) return; S.items = []; S.notes = []; noteEd = null; saveNow(); reSide(); toast(`Scatola ${cName()} svuotata`); }); break;
-      case 'hdelall': ask('Eliminare tutte le scatole stampate?', `Elimino ${S.hist.length} scatole dall'elenco. Non si può annullare.`, 'Elimina tutte', true).then(ok => { if (!ok) return; if (DB()) dbDel(S.hist.map(h => 'box:' + h.n)); S.hist = []; if (S.edit) { S.edit = null; } saveNow(); reSide(); toast('Scatole stampate eliminate'); }); break;
-      case 'edcancel': ask(`Annullare le modifiche alla scatola ${cName()}?`, 'La scatola stampata resta com\'era.', 'Annulla modifiche', true).then(ok => { if (!ok) return; endEdit(); toast('Modifiche annullate'); }); break;
-      case 'edsave': { if (!S.edit) return; if (titled() && !needTitle()) return; const n0 = cName(); remember(Object.assign({ n: S.edit.n, t: S.edit.t || Date.now(), items: JSON.parse(JSON.stringify(S.items)), notes: JSON.parse(JSON.stringify(S.notes || [])) }, titled() ? { ti: S.ti.trim() } : {})); endEdit(); toast(`Scatola ${n0} aggiornata`); break; }
+      case 'clear': ask(`Svuotare il carrello ${cName()}?`, `Tolgo tutti gli articoli (${tot(S.items)} pezzi)${(S.notes || []).length ? ' e le note' : ''}. I carrelli chiusi restano.`, 'Svuota', true).then(ok => { if (!ok) return; S.items = []; S.notes = []; noteEd = null; saveNow(); reSide(); toast(`Carrello ${cName()} svuotato`); }); break;
+      case 'hdelall': ask('Eliminare tutti i carrelli chiusi?', `Elimino ${S.hist.length} carrelli dall'elenco. Non si può annullare.`, 'Elimina tutti', true).then(ok => { if (!ok) return; if (DB()) dbDel(S.hist.map(h => 'box:' + h.n)); S.hist = []; if (S.ed) S.ed = 0; saveNow(); reSide(); toast('Carrelli chiusi eliminati'); }); break;
+      case 'edcancel': { const n0 = S.n; ask(`Annullare le modifiche al carrello ${n0}?`, 'Il carrello chiuso resta com\'era.', 'Annulla modifiche', true).then(ok => { if (!ok) return; if (S.cw) cartDel(S.cid); resetCur(); saveLocal(); view = 'carts'; ctab = 'closed'; reSide(); refreshBadges(); toast('Modifiche annullate'); }); break; }
       case 'add': addPending(); break;
-      case 'print': case 'printnext': {
-        if (!S.items.length) return;
-        if (titled() && !needTitle()) return;
-        const box = Object.assign({ n: S.edit ? S.edit.n : curId(), t: Date.now(), items: JSON.parse(JSON.stringify(S.items)), notes: JSON.parse(JSON.stringify(S.notes || [])) }, titled() ? { ti: S.ti.trim() } : {}), next = d.bx === 'printnext';
-        remember(box); saveNow();
-        if (S.edit) { printBox(box, () => { endEdit(); toast(`Scatola ${bName(box)} aggiornata e stampata`); }); break; }
-        printBox(box, () => {
-          if (next && curId() === box.n) {
-            S.items = []; S.notes = []; noteEd = null;
-            if (box.ti) { S.ti = ''; S.tid = newTid(); saveNow(); reSide(); toast(`Scatola ${bName(box)} stampata · scrivi il titolo della prossima`); setTimeout(() => { const t = root && root.querySelector('#bx-ti'); if (t) t.focus(); }, 60); }
-            else { S.n = nextN(box.n); saveNow(); reSide(); toast(`Scatola ${box.n} stampata · ora prepari la scatola ${S.n}`); }
-          } else reSide();
-        });
-        break;
-      }
+      case 'print': { if (!S.items.length) return; const box = { n: S.n, t: Date.now(), items: JSON.parse(JSON.stringify(S.items)), notes: JSON.parse(JSON.stringify(S.notes || [])) }; if (String(S.nm || '').trim()) box.nm = S.nm.trim(); printBox(box); break; }
+      case 'printclose': closeCart(true); break;
     }
   }
   function onInput(e) {
     const t = e.target;
     if (t.id === 'bx-q') { clearTimeout(qT); qT = setTimeout(() => { q = t.value; lim = 30; cl = ''; list(); }, 140); return; }
-    if (t.id === 'bx-ti') { t.classList.remove('bad'); S.ti = t.value.replace(/\s+/g, ' ').slice(0, 60); save(); reNames(); return; }
+    if (t.id === 'bx-nmi') { S.nm = t.value.replace(/\s+/g, ' ').slice(0, 60); save(); const m = root.querySelector('#bx-mbar'); if (m) m.innerHTML = mbarHtml(); return; }
+    if (t.id === 'bx-devn') { const v = t.value.replace(/\s+/g, ' ').trim().slice(0, 30); try { if (v && v !== devAuto()) localStorage.setItem('cdc_box_devn', v); else localStorage.removeItem('cdc_box_devn'); } catch (x) { /* niente */ } if (S.cid) draftDb(); return; }
     if (t.dataset.bxsi != null) { const s = t.dataset.bxsi; qty[s] = Math.max(0, parseInt(t.value, 10) || 0); t.closest('.bx-mc').classList.toggle('has', !!qty[s]); updDetSum(); return; }
     if (t.dataset.bxri != null) { const v = parseInt(t.value, 10); if (v > 0) setRowQ(t.dataset.bxri, v); return; }
     if (t.id === 'bx-pnq') { clearTimeout(qT); qT = setTimeout(() => { pnQ = t.value; pnOpen = ''; pnQty = {}; rePnList(); }, 120); return; }
@@ -1892,7 +2018,7 @@
     saveNow(); reSide();
     const k = rows.reduce((a, r) => a + r.q, 0);
     try { navigator.vibrate && navigator.vibrate(12); } catch (x) { /* niente */ }
-    toast(`${k} ${k === 1 ? 'pezzo' : 'pezzi'} di «${n}» aggiunti alla scatola ${cName()}`);
+    toast(`${k} ${k === 1 ? 'pezzo' : 'pezzi'} di «${n}» aggiunti ${alC()}`);
     fr = [{ s: '', q: '' }]; f.n.value = ''; f.c.value = ''; f.cod.value = ''; redrawSl();
     const dn = root.querySelector('#bx-dl-n'); if (dn) dn.innerHTML = S.names.map(x => `<option value="${esc(x)}">`).join('');
     const dc = root.querySelector('#bx-dl-c'); if (dc) dc.innerHTML = S.cols.map(x => `<option value="${esc(x)}">`).join('');
@@ -1930,7 +2056,7 @@
     if (WEBKIT) setTimeout(() => loadPdf().catch(() => {}), 300);
     S = load(); view = 'box'; mob = false; det = null; qty = {}; fr = [{ s: '', q: '' }];
     try { dbInit(); } catch (e) { /* resta l'archivio del dispositivo */ }
-    root = document.createElement('div'); root.setAttribute('aria-label', 'Scatole inventario');
+    root = document.createElement('div'); root.setAttribute('aria-label', 'Inventario');
     document.body.appendChild(root);
     // foto: dissolvenza quando arriva, simbolo se non si carica
     root.addEventListener('load', e => { const t = e.target; if (t.tagName === 'IMG') { t.classList.add('ok'); SEEN.add(t.dataset.csrc || t.getAttribute('src')); } }, true);
@@ -1942,7 +2068,9 @@
     document.addEventListener('keydown', onKey);
     window.addEventListener('pagehide', () => { saveNow(); draftFlush(); }); document.addEventListener('visibilitychange', () => { saveNow(); if (document.hidden) draftFlush(); });
     document.documentElement.style.overflow = 'hidden';
+    view = S.cid ? 'box' : 'carts'; ctab = 'open'; cOpen = '';
     render();
+    if (openMsg) setTimeout(() => toast(openMsg), 300);
     // catalogo dell'altro fornitore in sottofondo: cambiando fornitore è già pronto
     setTimeout(() => pins().slice(0, 4).forEach(k => loadCat(k).catch(() => {})), 600);
     setTimeout(() => loadBc().then(() => revBuild()).catch(() => {}), 900); // v331: codici pronti e elenco inverso preparato nei momenti liberi
