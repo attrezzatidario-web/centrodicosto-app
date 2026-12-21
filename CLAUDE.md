@@ -28,6 +28,7 @@ Storage · Utils · Config · Sync (pull/applyOps) · settore e moduli · State 
 4. index.html: bottone `data-pvsup="X"` + host foto in CSP (img-src e connect-src)
 5. tour.js LOGOS · console/mappa.js gruppo 'for' (+ bump mappa.js?v)
 6. Code.gs IMG_HOSTS (foto nei PDF) → lo modifica Dario
+7. Ricerca dell'Inventario: `python3 tools/build_idx.py` (rigenera idx-cataloghi.json) e alza `idx-cataloghi.json?v=` in scatole.js
 
 ## Rilascio (sempre)
 - `git pull --rebase` prima (altre chat pubblicano)

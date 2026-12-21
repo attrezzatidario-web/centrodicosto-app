@@ -1,4 +1,4 @@
-/* Inventario a carrelli (v338): prodotti JRC, Payper e Linea libera (a mano) → foglio A4 orizzontale da attaccare sulla scatola.
+/* Inventario a carrelli (v339): prodotti JRC, Payper e Linea libera (a mano) → foglio A4 orizzontale da attaccare sulla scatola.
    Catalogo diviso per categorie come nei Preventivi. Stato salvato sul dispositivo (localStorage «cdc_box»).
    Apertura: window.CDC_BOX.open(ctx) dal pulsante in Preventivi; ctx (facoltativo) = { load(sup), hex(nome colore), groups(), groupOf(classe), cover(articolo) } da app.js,
    così il catalogo già caricato nei Preventivi non si scarica di nuovo. */
@@ -301,7 +301,7 @@
   // v336: prodotti nuovi (Linea libera): fornitore scritto a mano e codici fornitore / interno
   const gSup = g => (g.np ? (g.fn || supN('libera')) : supN(g.f));
   const gSub = g => [gSup(g), g.np ? [g.cf && 'Cod. ' + g.cf, g.ci && 'Int. ' + g.ci].filter(Boolean).join(' · ') : g.id].filter(Boolean).join(' · ');
-  const inBox = id => { let n = 0; for (const r of S.items) if (r.id === id && r.f === sup) n += r.q; return n; };
+  const inBox = (id, k) => { k = k || sup; let n = 0; for (const r of S.items) if (r.id === id && r.f === k) n += r.q; return n; };
 
   // conferma dentro la sezione: confirm() del browser in alcune app/telefoni non compare e risponde «no» da solo
   function ask(title, text, ok, danger) {
@@ -742,6 +742,12 @@
     .bx-pk{align-items:flex-end;padding:0}.bx-pkb{width:100%;max-height:88vh;border-radius:18px 18px 0 0;padding-bottom:env(safe-area-inset-bottom)}
     .bx-pkg{grid-template-columns:repeat(2,minmax(0,1fr))}
   }
+  /* v339: ricerca in tutti i fornitori */
+  .bx-card .bx-sn{display:block;font-style:normal;font-size:11px;font-weight:600;letter-spacing:.3px;text-transform:uppercase;color:var(--accent,#3362ab);margin-bottom:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .bx-ld{position:absolute;inset:0;background:linear-gradient(90deg,rgba(0,0,0,.03),rgba(0,0,0,.07),rgba(0,0,0,.03));background-size:200% 100%;animation:bxsk 1.2s linear infinite}
+  @keyframes bxsk{to{background-position:-200% 0}}
+  .bx-gfs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}.bx-gfs::-webkit-scrollbar{display:none}
+  .bx-gfs .bx-cl{flex:none}.bx-gfs em{font-style:normal;font-size:11.5px;opacity:.7;margin-left:2px}
   /* v337: carrelli */
   .bx .bx-ch{display:flex;align-items:center;gap:8px;min-height:34px}
   .bx .bx-ch .bx-lab{flex:1;min-width:0;display:flex;align-items:center;gap:7px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -904,7 +910,7 @@
         <section class="bx-l">
           <div class="bx-tools">
             ${barHtml()}
-            ${sup === 'libera' ? '' : `<div class="bx-srow"><div class="bx-srch">${ic('search')}<input id="bx-q" type="search" enterkeyhint="search" placeholder="Cerca o spara il codice a barre" value="${esc(q)}" autocomplete="off"><button type="button" class="bx-scan" data-bx="scan" aria-label="Leggi il codice a barre con la fotocamera" title="Leggi il codice a barre">${ic('bar')}</button></div><button type="button" class="bx-gunb${gun().m === 'cart' ? ' cart' : ''}" data-bx="gun" title="Impostazioni della pistola" aria-label="Impostazioni della pistola">${ic('gear')}<span>${gunLab()}</span></button></div><div id="bx-nav"></div>`}
+            ${sup === 'libera' ? '' : `<div class="bx-srow"><div class="bx-srch">${ic('search')}<input id="bx-q" type="search" enterkeyhint="search" placeholder="Cerca in tutti i fornitori o spara il codice" value="${esc(q)}" autocomplete="off"><button type="button" class="bx-scan" data-bx="scan" aria-label="Leggi il codice a barre con la fotocamera" title="Leggi il codice a barre">${ic('bar')}</button></div><button type="button" class="bx-gunb${gun().m === 'cart' ? ' cart' : ''}" data-bx="gun" title="Impostazioni della pistola" aria-label="Impostazioni della pistola">${ic('gear')}<span>${gunLab()}</span></button></div><div id="bx-nav"></div>`}
           </div>
           <div class="bx-scroll" id="bx-scroll">${sup === 'libera' ? freeHtml() : '<div class="bx-empty">Carico il catalogo…</div>'}</div>
         </section>
@@ -992,6 +998,7 @@
   /* ---- catalogo: categorie → articoli (come nei Preventivi) ---- */
   async function list(keepScroll) {
     const el = root && root.querySelector('#bx-scroll'); if (!el) return;
+    if (!grp && norm(q).split(/\s+/).filter(Boolean).length) return globalList(keepScroll); // v339: la ricerca è sempre su tutti i fornitori
     const k = sup; let cat;
     if (!cats[k]) el.innerHTML = '<div class="bx-empty">Carico il catalogo…</div>';
     try { cat = await loadCat(k); } catch (e) { el.innerHTML = '<div class="bx-empty">Catalogo non disponibile: controlla la connessione e riprova.</div>'; return; }
@@ -1020,15 +1027,69 @@
     el.innerHTML = res.length ? `<div class="bx-grid">${res.slice(0, lim).map((it, i) => cardHtml(cat, it, i < 6)).join('')}</div>${res.length > lim ? `<div class="bx-more"><button type="button" class="bx-b" data-bx="more">Mostra altri ${Math.min(30, res.length - lim)} (${res.length - lim} rimasti)</button></div>` : ''}` : '<div class="bx-empty">Nessun articolo trovato.<br>Prova con un altro nome o codice.</div>';
     el.scrollTop = top;
   }
-  function cardHtml(cat, it, pri) {
-    const n = inBox(it.id), ns = (it.sz || []).length || 1, cv = coverOf(it);
-    return `<button type="button" class="bx-card" data-bxopen="${esc(it.id)}">${n ? `<span class="bx-badge">${n} pz</span>` : ''}
+  function cardHtml(cat, it, pri, k) {
+    const n = inBox(it.id, k), ns = (it.sz || []).length || 1, cv = coverOf(it);
+    return `<button type="button" class="bx-card" data-bxopen="${esc(it.id)}"${k ? ` data-bxk="${esc(k)}"` : ''}>${n ? `<span class="bx-badge">${n} pz</span>` : ''}
       ${pic(imgOf(cat, cv), '', pri)}
-      <span class="tx"><b>${esc(it.n)}</b><small>${esc(it.id)} · ${esc(cap(it.sc || it.cl))}</small>${cat.tool ? `<span class="bx-cnt">${it.c.length === 1 ? 'cod. ' + esc(it.c[0][0]) : it.c.length + ' versioni'}</span>` : `<span class="bx-swr">${it.c.slice(0, 10).map(c => `<i style="background:${hexOf(c[1])}"></i>`).join('')}</span><span class="bx-cnt">${it.c.length} ${it.c.length === 1 ? 'colore' : 'colori'} · ${ns} ${ns === 1 ? 'taglia' : 'taglie'}</span>`}</span></button>`;
+      <span class="tx">${k ? `<em class="bx-sn">${esc(supN(k))}</em>` : ''}<b>${esc(it.n)}</b><small>${esc(it.id)} · ${esc(cap(it.sc || it.cl))}</small>${cat.tool ? `<span class="bx-cnt">${it.c.length === 1 ? 'cod. ' + esc(it.c[0][0]) : it.c.length + ' versioni'}</span>` : `<span class="bx-swr">${it.c.slice(0, 10).map(c => `<i style="background:${hexOf(c[1])}"></i>`).join('')}</span><span class="bx-cnt">${it.c.length} ${it.c.length === 1 ? 'colore' : 'colori'} · ${ns} ${ns === 1 ? 'taglia' : 'taglie'}</span>`}</span></button>`;
+  }
+  /* ---------- v339: ricerca in TUTTI i fornitori ----------
+     idx-cataloghi.json (tools/build_idx.py) = per ogni fornitore [id, nome, codici, classe], senza prezzi: si scarica alla prima
+     ricerca. I risultati mostrano subito nome e fornitore; foto e schede arrivano caricando i cataloghi dei fornitori in vista. */
+  let IDX = null, IDXP = null, gf = '', gT = 0;
+  const IDXN = {}, GLOAD = {};
+  function loadIdx() {
+    if (IDX) return Promise.resolve(IDX);
+    if (!IDXP) IDXP = fetch('idx-cataloghi.json?v=339').then(r => { if (!r.ok) throw new Error('indice'); return r.json(); }).then(j => { IDX = (j && j.s) || {}; return IDX; }).catch(e => { IDXP = null; throw e; });
+    return IDXP;
+  }
+  const idxKeys = k => IDXN[k] || (IDXN[k] = (IDX[k] || []).map(r => norm(`${r[1]} ${r[0]} ${r[3]} ${r[2]}`)));
+  // ordine: codice esatto, nome che inizia con la parola cercata, tutte le parole nel nome, il resto
+  const gRank = (w, n, id, kk) => { const nn = norm(n).replace(/^[^a-z]+/, ''); return w.some(x => norm(id) === x || (' ' + kk + ' ').includes(' ' + x + ' ')) && /\d/.test(w.join('')) ? 0 : nn.startsWith(w[0]) ? 1 : w.every(x => nn.includes(x)) ? 2 : 3; };
+  const gName = n => norm(n).replace(/^[^a-z]+/, '');
+  async function globalList(keepScroll) {
+    const el = root && root.querySelector('#bx-scroll'), nav = root && root.querySelector('#bx-nav'); if (!el) return;
+    const myQ = q, words = norm(q).split(/\s+/).filter(Boolean), top = keepScroll ? el.scrollTop : 0;
+    if (!IDX) { if (nav) nav.innerHTML = ''; el.innerHTML = '<div class="bx-empty">Cerco in tutti i fornitori…</div>'; try { await loadIdx(); } catch (e) { IDX = {}; } }
+    if (!root || q !== myQ || grp) return;
+    const XS = {}; xAll().forEach(r => { const kk = r.k + '|' + r.id; XS[kk] = (XS[kk] || '') + ' ' + norm(r.kf) + ' ' + r.e; });
+    const all = [], cnt = {}, miss = [];
+    SUP.filter(x => x.file).forEach(x => {
+      const k = x.k, L = IDX[k], cat = cats[k];
+      if (L && L.length) { const K = idxKeys(k); for (let i = 0; i < L.length; i++) { const kk = K[i]; if (words.every(w => kk.includes(w) || (XS[k + '|' + L[i][0]] || '').includes(w))) { all.push({ k, id: L[i][0], n: L[i][1], r: L[i], sc: gRank(words, L[i][1], L[i][0], kk) }); cnt[k] = (cnt[k] || 0) + 1; } } }
+      else if (cat) { cat._bxi.forEach(it => { if (words.every(w => it._bk.includes(w) || (XS[k + '|' + it.id] || '').includes(w))) { all.push({ k, id: it.id, n: it.n, sc: gRank(words, it.n, it.id, it._bk) }); cnt[k] = (cnt[k] || 0) + 1; } }); }
+      else miss.push(k);
+    });
+    // fornitori non ancora nell'indice (catalogo nuovo): si caricano e si rifà la ricerca
+    miss.filter(k => !GLOAD[k]).slice(0, 4).forEach(k => { GLOAD[k] = 1; loadCat(k).then(() => { if (root && q === myQ) globalList(true); }).catch(() => {}); });
+    all.sort((a, b) => a.sc - b.sc || (a.k !== sup) - (b.k !== sup) || gName(a.n).localeCompare(gName(b.n), 'it', { numeric: true }));
+    if (gf && !cnt[gf]) gf = '';
+    const res = gf ? all.filter(x => x.k === gf) : all, ks = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a]);
+    if (nav) nav.innerHTML = `<div class="bx-crumb"><b>Tutti i fornitori</b><small>${all.length} ${all.length === 1 ? 'risultato' : 'risultati'}${ks.length > 1 ? ` in ${ks.length} fornitori` : ''}</small></div>${ks.length > 1 ? `<div class="bx-cls bx-gfs" style="margin-top:10px"><button type="button" class="bx-cl${gf ? '' : ' on'}" data-bxgf="">Tutti <em>${all.length}</em></button>${ks.map(k => `<button type="button" class="bx-cl${gf === k ? ' on' : ''}" data-bxgf="${esc(k)}">${esc(supN(k))} <em>${cnt[k]}</em></button>`).join('')}</div>` : ''}`;
+    const shown = res.slice(0, lim);
+    el.innerHTML = shown.length ? `<div class="bx-grid">${shown.map((x, i) => {
+      const cat = cats[x.k], it = cat && cat._bxi.find(y => y.id === x.id);
+      if (it) return cardHtml(cat, it, i < 6, x.k);
+      const n = inBox(x.id, x.k), r = x.r || [x.id, x.n, '', ''];
+      return `<button type="button" class="bx-card" data-bxopen="${esc(x.id)}" data-bxk="${esc(x.k)}">${n ? `<span class="bx-badge">${n} pz</span>` : ''}<span class="bx-pic"><span class="bx-ld"></span></span><span class="tx"><em class="bx-sn">${esc(supN(x.k))}</em><b>${esc(r[1])}</b><small>${esc(r[0])}${r[3] ? ' · ' + esc(cap(r[3])) : ''}</small></span></button>`;
+    }).join('')}</div>${res.length > lim ? `<div class="bx-more"><button type="button" class="bx-b" data-bx="more">Mostra altri ${Math.min(30, res.length - lim)} (${res.length - lim} rimasti)</button></div>` : ''}`
+      : `<div class="bx-empty">Nessun articolo trovato in nessun fornitore.<br>Prova con un altro nome o codice${sup !== 'libera' ? ', oppure crealo in Linea libera' : ''}.</div>`;
+    el.scrollTop = top;
+    // foto e schede: si caricano i cataloghi dei fornitori dei risultati in vista (al massimo 6 alla volta)
+    const need = [...new Set(shown.map(x => x.k))].filter(k => !cats[k]).slice(0, 6);
+    need.forEach(k => loadCat(k).then(() => { if (!root || q !== myQ) return; clearTimeout(gT); gT = setTimeout(() => { if (root && q === myQ && !grp) globalList(true); }, 200); }).catch(() => {}));
+  }
+  // apre un articolo trovato nella ricerca generale: passa al suo fornitore senza perdere la ricerca
+  function openFrom(k, id) {
+    if (k === sup) { openDet(id); return; }
+    sup = k; useSup(k); reBar(); barToSel();
+    if (cats[k]) { openDet(id); return; }
+    toast(`Carico ${supN(k)}…`);
+    loadCat(k).then(() => { if (root && sup === k) openDet(id); }).catch(() => toast(`Catalogo ${supN(k)} non disponibile: controlla la connessione`));
   }
   function refreshBadges() {
     if (!root) return;
-    root.querySelectorAll('.bx-card[data-bxopen]').forEach(b => { const n = inBox(b.dataset.bxopen); let bd = b.querySelector('.bx-badge'); if (n) { if (!bd) { bd = document.createElement('span'); bd.className = 'bx-badge'; b.prepend(bd); } bd.textContent = n + ' pz'; } else if (bd) bd.remove(); });
+    root.querySelectorAll('.bx-card[data-bxopen]').forEach(b => { const n = inBox(b.dataset.bxopen, b.dataset.bxk); let bd = b.querySelector('.bx-badge'); if (n) { if (!bd) { bd = document.createElement('span'); bd.className = 'bx-badge'; b.prepend(bd); } bd.textContent = n + ' pz'; } else if (bd) bd.remove(); });
   }
 
   // mette nella scatola i pezzi scritti nella scheda aperta; restituisce quanti
@@ -1926,7 +1987,8 @@
     if (d.bxsup) { root.querySelectorAll('.bx-pk').forEach(x => x.remove()); useSup(d.bxsup); if (d.bxsup === sup) { if (grp || q) { grp = ''; q = ''; cl = ''; render(); } return; } sup = d.bxsup; grp = ''; q = ''; cl = ''; lim = 30; render(); barToSel(); return; }
     if (d.bxgrp) { grp = d.bxgrp; cl = ''; lim = 30; list(); return; }
     if (d.bxcl != null) { cl = d.bxcl; lim = 30; list(); return; }
-    if (d.bxopen) { openDet(d.bxopen); return; }
+    if (d.bxopen) { if (d.bxk) openFrom(d.bxk, d.bxopen); else openDet(d.bxopen); return; }
+    if (d.bxgf != null) { gf = d.bxgf; lim = 30; globalList(); return; }
     if (d.bxcol) { setCol(d.bxcol); return; }
     if (d.bxsq) { const s = d.bxsq; qty[s] = Math.max(0, (qty[s] || 0) + (+d.d)); const c = b.closest('.bx-mc'); c.querySelector('input').value = qty[s] || ''; c.classList.toggle('has', !!qty[s]); updDetSum(); return; }
     if (d.bxrq) { const r = S.items.find(x => rowKey(x) === d.bxrq); if (r) setRowQ(d.bxrq, r.q + (+d.d)); return; }
@@ -1983,7 +2045,7 @@
   }
   function onInput(e) {
     const t = e.target;
-    if (t.id === 'bx-q') { clearTimeout(qT); qT = setTimeout(() => { q = t.value; lim = 30; cl = ''; list(); }, 140); return; }
+    if (t.id === 'bx-q') { clearTimeout(qT); qT = setTimeout(() => { q = t.value; lim = 30; cl = ''; gf = ''; list(); }, 160); return; }
     if (t.id === 'bx-nmi') { S.nm = t.value.replace(/\s+/g, ' ').slice(0, 60); save(); const m = root.querySelector('#bx-mbar'); if (m) m.innerHTML = mbarHtml(); return; }
     if (t.id === 'bx-devn') { const v = t.value.replace(/\s+/g, ' ').trim().slice(0, 30); try { if (v && v !== devAuto()) localStorage.setItem('cdc_box_devn', v); else localStorage.removeItem('cdc_box_devn'); } catch (x) { /* niente */ } if (S.cid) draftDb(); return; }
     if (t.dataset.bxsi != null) { const s = t.dataset.bxsi; qty[s] = Math.max(0, parseInt(t.value, 10) || 0); t.closest('.bx-mc').classList.toggle('has', !!qty[s]); updDetSum(); return; }
