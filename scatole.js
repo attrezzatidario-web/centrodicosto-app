@@ -1,4 +1,4 @@
-/* Inventario a carrelli (v339): prodotti JRC, Payper e Linea libera (a mano) → foglio A4 orizzontale da attaccare sulla scatola.
+/* Inventario a carrelli (v340): prodotti JRC, Payper e Linea libera (a mano) → foglio A4 orizzontale da attaccare sulla scatola.
    Catalogo diviso per categorie come nei Preventivi. Stato salvato sul dispositivo (localStorage «cdc_box»).
    Apertura: window.CDC_BOX.open(ctx) dal pulsante in Preventivi; ctx (facoltativo) = { load(sup), hex(nome colore), groups(), groupOf(classe), cover(articolo) } da app.js,
    così il catalogo già caricato nei Preventivi non si scarica di nuovo. */
@@ -43,6 +43,7 @@
     search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>', print: '<path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M6 14h12v7H6z"/>',
     x: '<path d="M6 6l12 12M18 6L6 18"/>', hist: '<path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/><path d="M12 7v5l3 2"/>', pen: '<path d="M4 20h4L20 8l-4-4L4 16z"/>',
     bar: '<path d="M4 6v12M7 6v12M10 6v12M14 6v12M17 6v12M20 6v12" stroke-width="1.6"/>', plus: '<path d="M12 5v14M5 12h14"/>', trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>', chev: '<path d="M9 6l6 6-6 6"/>', grid: '<rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>',
+    xls: '<path d="M14 3.5H7a1.5 1.5 0 0 0-1.5 1.5v14A1.5 1.5 0 0 0 7 20.5h10a1.5 1.5 0 0 0 1.5-1.5V8z"/><path d="M14 3.5V8h4.5"/><path d="M9 12l5 5M14 12l-5 5"/>',
     cart: '<path d="M3 4h2.2l2.1 10.2a1.6 1.6 0 0 0 1.6 1.3h7.9a1.6 1.6 0 0 0 1.6-1.2L20 8H6.2"/><circle cx="9.5" cy="19.5" r="1.3"/><circle cx="17" cy="19.5" r="1.3"/>',
     pin: '<path d="M9 3.5h6l-1 6 3.2 3.5H6.8L10 9.5z"/><path d="M12 13v7.5"/>', gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/>', check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>', cam: '<path d="M4 8h3l2-2.5h6L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>'
   };
@@ -113,7 +114,7 @@
   const cfgAll = () => (C.cfg && C.cfg()) || {};
   const canW = () => DB() && (!C.canWrite || C.canWrite());
   const wKey = () => 'box:w:' + (C.uid || 'x');
-  const slim = items => (items || []).map(r => { const o = { f: r.f, n: r.n, c: r.c || '', s: r.s || '', q: r.q }; if (r.id) o.id = r.id; if (r.cc) o.cc = r.cc; if (r.img) o.img = r.img; if (r.np) { o.np = r.np; if (r.fn) o.fn = r.fn; if (r.cf) o.cf = r.cf; if (r.ci) o.ci = r.ci; } return o; });
+  const slim = items => (items || []).map(r => { const o = { f: r.f, n: r.n, c: r.c || '', s: r.s || '', q: r.q }; if (r.id) o.id = r.id; if (r.cc) o.cc = r.cc; if (r.img) o.img = r.img; if (r.e) o.e = r.e; if (r.kf) o.kf = r.kf; if (r.np) { o.np = r.np; if (r.fn) o.fn = r.fn; if (r.cf) o.cf = r.cf; if (r.ci) o.ci = r.ci; } return o; });
   function dbBoxes() { const c = cfgAll(), L = []; Object.keys(c).forEach(k => { if (/^box:(\d+|t[0-9a-z]+)$/.test(k) && c[k] && Array.isArray(c[k].items)) L.push(c[k]); }); return L; }
   function dbPut(key, val) { if (!canW()) return false; try { C.write([{ action: 'upsert', sheet: 'Config', row: { chiave: key, valore: JSON.stringify(val) } }]); return true; } catch (e) { return false; } }
   function dbDel(keys) { if (!canW() || !keys.length) return false; try { C.write(keys.map(k => ({ action: 'delete', sheet: 'Config', id: k }))); return true; } catch (e) { return false; } }
@@ -742,6 +743,23 @@
     .bx-pk{align-items:flex-end;padding:0}.bx-pkb{width:100%;max-height:88vh;border-radius:18px 18px 0 0;padding-bottom:env(safe-area-inset-bottom)}
     .bx-pkg{grid-template-columns:repeat(2,minmax(0,1fr))}
   }
+  /* v340: modalità solo codici a barre */
+  .bx-bmb{flex:none;display:inline-flex;align-items:center;gap:7px;height:44px;padding:0 14px;border:1px solid var(--line,#e7e7e3);border-radius:10px;background:var(--surface,#fff);font:inherit;font-size:13px;font-weight:600;color:var(--ink-2,#3f3f46);white-space:nowrap;cursor:pointer}
+  .bx-bmb.on{background:#111827;border-color:#111827;color:#fff}
+  .bx-bmi{display:flex;align-items:center;gap:10px;margin-top:10px;padding:10px 10px 10px 14px;border-radius:12px;background:#111827;color:#fff;font-size:13px;line-height:1.4}
+  .bx-bmi>.bx-i{flex:none;width:20px;height:20px}
+  .bx-bmi span{flex:1;min-width:0}.bx-bmi b{font-weight:600}
+  .bx-bmi .bx-b{flex:none;height:34px;color:#fff;border-color:rgba(255,255,255,.3);background:transparent}
+  .bx-bcgo{height:42px;font-size:14px}
+  .bx-szc.bc{gap:8px;padding:4px 4px 4px 10px;background:var(--bg,#f6f6f4)}
+  .bx-szc.bc code{font:600 13px/1 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.3px}
+  .bx-szc.bc small{font-size:11.5px;color:var(--muted,#8a8a93)}
+  .bx-szc.bc .bx-del{width:30px;height:30px}
+  .bx-szc.he{box-shadow:inset 3px 0 0 #111827}
+  .bx-gh .q.bc{color:var(--ink-2,#52525b);font-weight:600}
+  @media (pointer:coarse){.bx-bmb{height:48px}}
+  @media (max-width:760px){.bx-bmb{width:48px;padding:0;justify-content:center}.bx-bmb span{display:none}.bx-bmi{font-size:12.5px}}
+  .bx .bx-rf{grid-template-columns:auto 1fr auto}
   /* v339: ricerca in tutti i fornitori */
   .bx-card .bx-sn{display:block;font-style:normal;font-size:11px;font-weight:600;letter-spacing:.3px;text-transform:uppercase;color:var(--accent,#3362ab);margin-bottom:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .bx-ld{position:absolute;inset:0;background:linear-gradient(90deg,rgba(0,0,0,.03),rgba(0,0,0,.07),rgba(0,0,0,.03));background-size:200% 100%;animation:bxsk 1.2s linear infinite}
@@ -848,6 +866,7 @@
 
   /* foglio di stampa: documento a parte in un riquadro nascosto (il browser non deve impaginare tutto il gestionale) */
   const PCSS = `@page{size:A4 landscape;margin:0}
+  td.e{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.92em;white-space:nowrap}td.e small{display:block;font-family:inherit}th.e{text-align:left}
   *{box-sizing:border-box}:host,html,body{display:block;margin:0;background:#fff;color:#000;font-family:"Helvetica Neue",Helvetica,Arial,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
   .h{display:grid;grid-template-columns:1fr auto;border:2.5pt solid #000;border-radius:3mm;overflow:hidden}
   .l{padding:5mm 6mm;display:flex;flex-direction:column;justify-content:space-between}
@@ -910,7 +929,7 @@
         <section class="bx-l">
           <div class="bx-tools">
             ${barHtml()}
-            ${sup === 'libera' ? '' : `<div class="bx-srow"><div class="bx-srch">${ic('search')}<input id="bx-q" type="search" enterkeyhint="search" placeholder="Cerca in tutti i fornitori o spara il codice" value="${esc(q)}" autocomplete="off"><button type="button" class="bx-scan" data-bx="scan" aria-label="Leggi il codice a barre con la fotocamera" title="Leggi il codice a barre">${ic('bar')}</button></div><button type="button" class="bx-gunb${gun().m === 'cart' ? ' cart' : ''}" data-bx="gun" title="Impostazioni della pistola" aria-label="Impostazioni della pistola">${ic('gear')}<span>${gunLab()}</span></button></div><div id="bx-nav"></div>`}
+            ${sup === 'libera' ? '' : `<div class="bx-srow"><div class="bx-srch">${ic('search')}<input id="bx-q" type="search" enterkeyhint="search" placeholder="Cerca in tutti i fornitori o spara il codice" value="${esc(q)}" autocomplete="off"><button type="button" class="bx-scan" data-bx="scan" aria-label="Leggi il codice a barre con la fotocamera" title="Leggi il codice a barre">${ic('bar')}</button></div><button type="button" class="bx-bmb${bm() ? ' on' : ''}" data-bx="bm" aria-pressed="${bm()}" title="Modalità solo codici a barre: metti i codici ai prodotti che non li hanno">${ic('bar')}<span>Solo codici</span></button><button type="button" class="bx-gunb${gun().m === 'cart' ? ' cart' : ''}" data-bx="gun" title="Impostazioni della pistola" aria-label="Impostazioni della pistola">${ic('gear')}<span>${gunLab()}</span></button></div>${bm() ? `<div class="bx-bmi">${ic('bar')}<span><b>Modalità codici a barre</b> · cerca il prodotto (anche con il codice fornitore), aprilo e tocca «Codice a barre». Non si contano pezzi: i codici vanno nel gestionale e ${esc(nelC())}.</span><button type="button" class="bx-b gh" data-bx="bm">Esci</button></div>` : ''}<div id="bx-nav"></div>`}
           </div>
           <div class="bx-scroll" id="bx-scroll">${sup === 'libera' ? freeHtml() : '<div class="bx-empty">Carico il catalogo…</div>'}</div>
         </section>
@@ -960,13 +979,14 @@
         ${S.ed ? `<div class="bx-ed"><span>Stai modificando il <b>carrello ${esc(isTid(S.ed) ? 'con titolo' : S.ed)}</b> già chiuso: «Stampa e chiudi» salva le modifiche.</span><button type="button" class="bx-b" data-bx="edcancel">Annulla</button></div>` : ''}
       </div>
       <div class="bx-rows"><div id="bx-notes">${notesHtml()}</div>${S.items.length ? G.map(g => `<div class="bx-g" data-g="${esc(g.k)}">
-          <div class="bx-gh">${pic(g.img, '')}<div class="t"><b>${esc(g.n)}</b><small>${esc([g.c || (g.np ? '' : 'Senza colore'), gSub(g)].filter(Boolean).join(' · '))}</small></div><span class="q"><span data-gq>${tot(g.rows)}</span> pz</span>
+          <div class="bx-gh">${pic(g.img, '')}<div class="t"><b>${esc(g.n)}</b><small>${esc([g.c || (g.np ? '' : 'Senza colore'), gSub(g)].filter(Boolean).join(' · '))}</small></div>${tot(g.rows) || !g.rows.some(r => r.e) ? `<span class="q"><span data-gq>${tot(g.rows)}</span> pz</span>` : `<span class="q bc">${g.rows.filter(r => r.e).length} ${g.rows.filter(r => r.e).length === 1 ? 'codice' : 'codici'}</span>`}
             <button type="button" class="bx-del" data-bxgdel="${esc(g.k)}" aria-label="Togli l'articolo" title="Togli l'articolo">${ic('trash')}</button></div>
-          <div class="bx-sz">${g.rows.map(r => `<div class="bx-szc"><span>${esc(r.s || 'TU')}</span><div class="bx-step"><button type="button" data-bxrq="${esc(rowKey(r))}" data-d="-1"${r.q <= 1 ? ' class="rm" aria-label="Togli la taglia"' : ' aria-label="Meno"'}>${r.q <= 1 ? BIN : MINUS}</button><input type="number" inputmode="numeric" min="0" value="${r.q}" data-bxri="${esc(rowKey(r))}" aria-label="Pezzi taglia ${esc(r.s)}"><button type="button" data-bxrq="${esc(rowKey(r))}" data-d="1" aria-label="Più">${PLUS}</button></div></div>`).join('')}</div>
+          <div class="bx-sz">${g.rows.map(r => !r.q ? `<div class="bx-szc bc"><span>${esc(szLab(r.s) === '—' ? 'Pz' : r.s || 'TU')}</span><code>${esc(r.e || '—')}</code>${r.kf ? `<small>${esc(r.kf)}</small>` : ''}<button type="button" class="bx-del" data-bxrdel="${esc(rowKey(r))}" aria-label="Togli la riga" title="Togli dal carrello">${ic('x')}</button></div>` : `<div class="bx-szc${r.e ? ' he' : ''}"${r.e ? ` title="Codice a barre ${esc(r.e)}"` : ''}><span>${esc(r.s || 'TU')}</span><div class="bx-step"><button type="button" data-bxrq="${esc(rowKey(r))}" data-d="-1"${r.q <= 1 ? ' class="rm" aria-label="Togli la taglia"' : ' aria-label="Meno"'}>${r.q <= 1 ? BIN : MINUS}</button><input type="number" inputmode="numeric" min="0" value="${r.q}" data-bxri="${esc(rowKey(r))}" aria-label="Pezzi taglia ${esc(r.s)}"><button type="button" data-bxrq="${esc(rowKey(r))}" data-d="1" aria-label="Più">${PLUS}</button></div></div>`).join('')}</div>
         </div>`).join('') : `<div class="bx-rempty">${ic('box')}<br>Il carrello ${esc(cName())} è vuoto.<br>Scegli un articolo o spara un codice a barre.</div>`}</div>
       <div class="bx-rf">
         <button type="button" class="bx-b" data-bx="clear"${has ? '' : ' disabled'}>${ic('trash')}Svuota</button>
         <button type="button" class="bx-b" data-bx="print"${S.items.length ? '' : ' disabled'}>${ic('print')}Stampa foglio</button>
+        <button type="button" class="bx-b bx-ib" data-bx="xls"${S.items.length ? '' : ' disabled'} title="Scarica in Excel" aria-label="Scarica il carrello in Excel">${ic('xls')}</button>
         <button type="button" class="bx-b pri" data-bx="printclose"${S.items.length ? '' : ' disabled'}>${ic('print')}Stampa e chiudi il carrello ${S.n}</button>
       </div>`;
   }
@@ -992,7 +1012,7 @@
       }).join('') : `<div class="bx-rempty">${ic('cart')}<br>Nessun carrello aperto.<br>Creane uno o inizia a mettere articoli: si crea da solo.</div>`}</div>`;
     }
     return head + `<div class="bx-rows">${H.length ? H.map(h => `<div class="bx-hr"><span class="nb ti">${ic('box')}</span><div class="t"><b>${esc(bLabel(h))}</b><small>${fmtD(h.t)} · ${groups(h.items).length} articoli · ${tot(h.items)} pezzi${h.by ? ' · ' + esc(h.by) : ''}${cartsAll().some(c => String(c.ed) === String(h.n)) ? ' · <b class="ro">riaperto</b>' : ''}</small></div>
-          <button type="button" class="bx-b bx-ib" data-bxhp="${h._i}" title="Ristampa" aria-label="Ristampa il carrello ${esc(bName(h))}">${ic('print')}</button><button type="button" class="bx-b bx-ib" data-bxho="${h._i}" title="Riapri per modificare o aggiungere" aria-label="Riapri il carrello ${esc(bName(h))}">${ic('pen')}</button><button type="button" class="bx-del" data-bxhd="${h._i}" title="Elimina" aria-label="Elimina il carrello ${esc(bName(h))}">${ic('trash')}</button>${(h.notes || []).length ? `<div class="bx-hns">${h.notes.map(x => `<span class="bx-hn" style="--nc:${ncHex(x.c)}">${esc(x.t)}</span>`).join('')}</div>` : ''}</div>`).join('') + `<div class="bx-hx"><button type="button" class="bx-b gh" data-bx="hdelall" style="color:var(--danger,#e22726)">${ic('trash')}Elimina tutti i carrelli chiusi</button></div>` : `<div class="bx-rempty">${ic('hist')}<br>Nessun carrello chiuso.<br>«Stampa e chiudi» li salva qui.</div>`}</div>`;
+          <button type="button" class="bx-b bx-ib" data-bxhx="${h._i}" title="Scarica in Excel" aria-label="Scarica in Excel il carrello ${esc(bName(h))}">${ic('xls')}</button><button type="button" class="bx-b bx-ib" data-bxhp="${h._i}" title="Ristampa" aria-label="Ristampa il carrello ${esc(bName(h))}">${ic('print')}</button><button type="button" class="bx-b bx-ib" data-bxho="${h._i}" title="Riapri per modificare o aggiungere" aria-label="Riapri il carrello ${esc(bName(h))}">${ic('pen')}</button><button type="button" class="bx-del" data-bxhd="${h._i}" title="Elimina" aria-label="Elimina il carrello ${esc(bName(h))}">${ic('trash')}</button>${(h.notes || []).length ? `<div class="bx-hns">${h.notes.map(x => `<span class="bx-hn" style="--nc:${ncHex(x.c)}">${esc(x.t)}</span>`).join('')}</div>` : ''}</div>`).join('') + `<div class="bx-hx"><button type="button" class="bx-b gh" data-bx="hdelall" style="color:var(--danger,#e22726)">${ic('trash')}Elimina tutti i carrelli chiusi</button></div>` : `<div class="bx-rempty">${ic('hist')}<br>Nessun carrello chiuso.<br>«Stampa e chiudi» li salva qui.</div>`}</div>`;
   }
 
   /* ---- catalogo: categorie → articoli (come nei Preventivi) ---- */
@@ -1166,9 +1186,9 @@
     const rows = szs.map(s => {
       const off = revOf(sup, det.id, c[0], s), x = xOf(sup, det.id, c[0], s);
       const codes = [...off.map(e => `<span class="o" title="Dal listino del fornitore">${esc(e)}</span>`), x && x.e && !off.includes(x.e) ? `<span class="m" title="Aggiunto a mano">${esc(x.e)}</span>` : ''].filter(Boolean).join('');
-      return `<div class="bx-bcr">${one ? '' : `<b class="bsz">${esc(s)}</b>`}<div class="bcd">${codes || '<span class="no">Nessun codice a barre</span>'}${x && x.k ? `<small>Cod. fornitore <b>${esc(x.k)}</b></small>` : ''}</div><button type="button" class="bx-b" data-bxbc="${esc(s)}">${x ? ic('pen') + 'Modifica' : ic('plus') + 'Aggiungi'}</button></div>`;
+      return `<div class="bx-bcr">${one ? '' : `<b class="bsz">${esc(s)}</b>`}<div class="bcd">${codes || '<span class="no">Nessun codice a barre</span>'}${x && x.k ? `<small>Cod. fornitore <b>${esc(x.k)}</b></small>` : ''}</div>${bm() ? `<button type="button" class="bx-b${off.length || (x && x.e) ? '' : ' pri'} bx-bcgo" data-bxbc="${esc(s)}">${ic('bar')}${x && x.e ? 'Cambia codice' : off.length ? 'Aggiungi un codice' : 'Codice a barre'}</button>` : `<button type="button" class="bx-b" data-bxbc="${esc(s)}">${x ? ic('pen') + 'Modifica' : ic('plus') + 'Aggiungi'}</button>`}</div>`;
     }).join('');
-    return `${u ? `<div class="bx-bcu">${ic('bar')}<span>Codice letto e non trovato: <b>${esc(u)}</b><br>Tocca «Aggiungi»${one ? '' : ' sulla taglia giusta'} per associarlo a questo prodotto.</span></div>` : ''}${BCM && REVR ? '' : '<div class="bx-bcw">Carico i codici dei listini…</div>'}${rows}<p class="bx-bcn">I codici aggiunti valgono per tutti i profili e in tutto il gestionale: Preventivi, Magazzino, DDT e Scatole.</p>`;
+    return `${u ? `<div class="bx-bcu">${ic('bar')}<span>Codice letto e non trovato: <b>${esc(u)}</b><br>Tocca «${bm() ? 'Codice a barre' : 'Aggiungi'}»${one ? '' : ' sulla taglia giusta'} per associarlo a questo prodotto.</span></div>` : ''}${BCM && REVR ? '' : '<div class="bx-bcw">Carico i codici dei listini…</div>'}${rows}<p class="bx-bcn">I codici aggiunti valgono per tutti i profili e in tutto il gestionale: Preventivi, Magazzino, DDT e Scatole.</p>`;
   }
   function reBc() {
     if (!det || !root) return;
@@ -1201,7 +1221,7 @@
       if (e.target === o) return end();
       const b = e.target.closest('button'); if (!b) return;
       if (b.dataset.a === '0') end();
-      else if (b.dataset.a === 'del') { dbDel([key]); end(); reBc(); toast('Codici tolti da questo prodotto'); }
+      else if (b.dataset.a === 'del') { dbDel([key]); end(); if (bm()) bmCart(it, c, sz, '', ''); reBc(); toast('Codici tolti da questo prodotto'); }
       else if (b.id === 'bx-bccam') {
         const go = () => window.CDC_SCAN.open({ title: 'Leggi il codice a barre', hint: 'Inquadra il codice del prodotto', multi: false, onCode: v => { ie.value = String(v).replace(/\D/g, ''); er.hidden = true; return { ok: true, msg: ie.value }; } });
         if (window.CDC_SCAN) go(); else { const sc = document.createElement('script'); sc.src = 'scan.js?v=1'; sc.dataset.lib = 'scan.js?v=1'; sc.onload = () => { if (window.CDC_SCAN) go(); }; sc.onerror = () => toast('Fotocamera non disponibile: controlla la connessione'); document.head.appendChild(sc); }
@@ -1211,11 +1231,13 @@
       e.preventDefault();
       const ev = ie.value.replace(/\D/g, ''), kv = ik.value.trim().replace(/\s+/g, ' ').slice(0, 40);
       if (ev && (ev.length < 8 || ev.length > 14)) return bad('Il codice a barre deve avere da 8 a 14 cifre.');
-      if (!ev && !kv) { if (x.e || x.k) { dbDel([key]); end(); reBc(); toast('Codici tolti da questo prodotto'); return; } return bad('Scrivi il codice a barre o il codice fornitore.'); }
+      if (!ev && !kv) { if (x.e || x.k) { dbDel([key]); end(); if (bm()) bmCart(it, c, sz, '', ''); reBc(); toast('Codici tolti da questo prodotto'); return; } return bad('Scrivi il codice a barre o il codice fornitore.'); }
       if (ev) { const ow = xHit(ev) || (BCM && (BCM.get(ev) || (ev.length === 12 ? BCM.get('0' + ev) : null))); if (ow && ow.join('|') !== me) return bad(`Questo codice è già di un altro prodotto: ${ownerName(ow)}.`); }
       if (!dbPut(key, { e: ev, k: kv, by: C.who || '', t: Date.now() })) return bad('Non riesco a salvare: controlla la connessione.');
       if (ev && ev === unkFresh()) lastUnk = null;
-      end(); reBc(); toast(ev ? 'Codice salvato: la pistola ora apre questo prodotto' : 'Codice fornitore salvato');
+      end();
+      if (bm()) { bmCart(it, c, sz, ev, kv); try { navigator.vibrate && navigator.vibrate(15); } catch (x2) { /* niente */ } beep(true); toast(ev ? `Codice salvato nel gestionale e ${nelC()}` : `Codice fornitore salvato e ${nelC()}`); if (sizesOf(it, c).length === 1) { bmDone(); return; } reBc(); return; }
+      reBc(); toast(ev ? 'Codice salvato: la pistola ora apre questo prodotto' : 'Codice fornitore salvato');
     });
     document.addEventListener('keydown', kk, true);
     root.appendChild(o); setTimeout(() => { (ie.value ? ik : ie).focus(); }, 30);
@@ -1226,6 +1248,21 @@
         'vista' = Solo vista (apre il prodotto sul colore e sulla taglia giusti: la quantità la scrivi tu)
      q: pezzi per ogni lettura in modalità Carrello · snd: suono a ogni lettura */
   const GUN_KEY = 'cdc_box_gun';
+  /* v340: MODALITÀ SOLO CODICI A BARRE (per dispositivo, localStorage «cdc_box_bm»): non si contano pezzi; si cerca il prodotto,
+     si apre e si mette il codice a barre per taglia. Il codice va nel gestionale (bcx:, come sempre) E nel carrello come riga
+     con il codice (q = 0), così il foglio stampato e il file Excel hanno l'elenco dei codici messi. */
+  const BM_KEY = 'cdc_box_bm';
+  const bm = () => { try { return localStorage.getItem(BM_KEY) === '1'; } catch (e) { return false; } };
+  function setBm(on) { try { if (on) localStorage.setItem(BM_KEY, '1'); else localStorage.removeItem(BM_KEY); } catch (e) { /* niente */ } }
+  function bmCart(it, c, sz, ev, kv) {
+    const cat = cats[sup], row = { f: sup, id: it.id, n: it.n, c: colNm(cat, c), cc: c[0], img: imgOf(cat, c), s: sz, q: 0 };
+    const key = rowKey(row), ex = S.items.find(x => rowKey(x) === key);
+    if (!ev && !kv) { if (ex) { delete ex.e; delete ex.kf; if (!ex.q) S.items.splice(S.items.indexOf(ex), 1); } }
+    else if (ex) { if (ev) ex.e = ev; else delete ex.e; if (kv) ex.kf = kv; else delete ex.kf; }
+    else { if (ev) row.e = ev; if (kv) row.kf = kv; S.items.push(row); }
+    saveNow(); reSide();
+  }
+  const bmDone = () => { closeDet(true); const qi = root && root.querySelector('#bx-q'); if (qi) setTimeout(() => { try { qi.focus({ preventScroll: true }); qi.select(); } catch (e) { /* niente */ } }, 40); };
   const GUN_M = [
     { k: 'cart', t: 'Carrello', d: 'Spari e il prodotto va subito nel carrello, senza toccare nulla. Ogni lettura aggiunge i pezzi scelti qui sotto.' },
     { k: 'conta', t: 'Apri e conta', d: 'Si apre il prodotto e ogni lettura fa +1 sulla taglia. Quando spari un altro prodotto, i pezzi vanno nel carrello da soli.' },
@@ -1315,6 +1352,7 @@
     const pn = npByCode(code); if (pn) return pnScan(pn); // v336: prodotti salvati nella Linea libera
     let hit = xHit(code); // v329: prima i codici aggiunti a mano
     if (!hit) { let m; try { m = await loadBc(); } catch (e) { flashMsg('Codici a barre non disponibili: controlla la connessione', true); return { ok: false, msg: 'Codici non disponibili' }; } hit = m.get(code) || (code.length === 12 ? m.get('0' + code) : null); }
+    if (!hit && bm()) { lastUnk = { code, t: Date.now() }; beep('cmd'); if (det) { bcOpen = true; reBc(); flashMsg(`Codice ${code} nuovo · tocca «Codice a barre» sulla taglia giusta`, false); } else { flashMsg(`Codice ${code} nuovo · cerca il prodotto e aprilo: il codice è già pronto`, false); const qi = root.querySelector('#bx-q'); if (qi) setTimeout(() => { try { qi.focus({ preventScroll: true }); qi.select(); } catch (e) { /* niente */ } }, 30); } return { ok: true, msg: 'Codice nuovo' }; }
     if (!hit) { lastUnk = { code, t: Date.now() }; if (det) { bcOpen = true; reBc(); } beep(false); if (sup === 'libera' && lv === 'new') { const u = root.querySelector('#bx-pnu'), i = root.querySelector('#bx-pnf [name="e"]'); if (u && i && !i.value) u.innerHTML = `<button type="button" class="bx-unk" data-bx="pnunk">${ic('bar')}<span>Usa l'ultimo codice letto e non trovato: <b>${esc(code)}</b></span></button>`; } flashMsg(`Codice ${code} non trovato · aggiungilo a un prodotto («Codici a barre») o crealo in Linea libera`, true); try { navigator.vibrate && navigator.vibrate([40, 60, 40]); } catch (e) { /* niente */ } return { ok: false, msg: 'Codice non trovato nei cataloghi' }; }
     const [k, id, cc, sz] = hit;
     if (sup !== k) { det = null; qty = {}; sup = k; useSup(k); grp = ''; q = ''; cl = ''; lim = 30; render(); barToSel(); }
@@ -1323,6 +1361,13 @@
     const it = cat._bxi.find(x => x.id === id);
     if (!it) { beep(false); flashMsg(`Codice ${code}: articolo non presente nel catalogo`, true); return { ok: false, msg: 'Articolo non nel catalogo' }; }
     const col = it.c.find(x => x[0] === cc);
+    if (bm()) {
+      // v340: codici a barre: il codice è già di un prodotto → si apre lì (niente pezzi)
+      if (!det || det.id !== id) { closeDet(true); openDet(id); }
+      if (col && dCol !== cc) setCol(cc);
+      bcOpen = true; reBc(); beep(true);
+      const msg = `${it.n}${col ? ' · ' + colNm(cat, col) : ''}${sz && sz !== 'Pz' ? ' · ' + sz : ''} · ha già questo codice`; flashMsg(msg, false); return { ok: true, msg };
+    }
     const GM = gun().m; // v330: modalità della pistola
     if (GM === 'cart' && col && sizesOf(it, col).includes(sz)) return cartAdd(cat, it, col, sz);
     let moved = 0;
@@ -1391,7 +1436,7 @@
   function openDet(id) {
     const cat = cats[sup], it = cat && cat._bxi.find(x => x.id === id); if (!it) return;
     det = it; dCol = coverOf(it)[0]; qty = {};
-    if (unkFresh()) bcOpen = true;
+    if (unkFresh() || bm()) bcOpen = true;
     if (!BCM) loadBc().then(() => { if (det === it) reBc(); }).catch(() => {});
     const ov = document.createElement('div'); ov.className = 'bx-ov'; ov.id = 'bx-ov'; root.appendChild(ov);
     drawDet();
@@ -1419,12 +1464,12 @@
         <div class="bx-hero">${pic(imgOf(cat, c), 'big', true)}
           <div><h3>${esc(it.n)}</h3>${it.d ? `<p>${esc(it.d)}</p>` : ''}${spec.length ? `<div class="bx-spec">${spec.map(s => `<span>${esc(s)}</span>`).join('')}</div>` : ''}</div></div>
         <div class="bx-sec"><h4>${cat.tool ? 'Versione' : 'Colore'} <em id="bx-cn">${esc(colNm(cat, c))}</em></h4><div class="bx-cols" id="bx-cols">${colsHtml()}</div></div>
-        <div class="bx-sec"><h4>${cat.tool ? 'Pezzi' : 'Pezzi per taglia'} <em id="bx-sn"></em></h4><div class="bx-mx" id="bx-mx">${sizesHtml()}</div></div>
+        ${bm() ? '' : `<div class="bx-sec"><h4>${cat.tool ? 'Pezzi' : 'Pezzi per taglia'} <em id="bx-sn"></em></h4><div class="bx-mx" id="bx-mx">${sizesHtml()}</div></div>`}
         ${bcSecHtml()}
       </div>
-      <div class="bx-df"><div class="t" id="bx-dsum"></div>
+      ${bm() ? `<div class="bx-df"><div class="t"><b>Modalità codici a barre</b><br>Il codice va nel gestionale e ${esc(nelC())}</div><button type="button" class="bx-b pri" data-bx="bmdone">${ic('check')}Fatto · prossimo prodotto</button></div>` : `<div class="bx-df"><div class="t" id="bx-dsum"></div>
         <button type="button" class="bx-b" data-bx="dclose">Chiudi</button>
-        <button type="button" class="bx-b pri" data-bx="add">${ic('plus')}Aggiungi ${alC()}</button></div>
+        <button type="button" class="bx-b pri" data-bx="add">${ic('plus')}Aggiungi ${alC()}</button></div>`}
     </div>`;
     updDetSum(); reBc();
   }
@@ -1654,6 +1699,7 @@
   // nome del file quando si salva il foglio (richiesta di Dario): «Centro di Costo» + numero, senza spazio
   const fileName = b => (b && b.ti ? `Centro di Costo ${String(b.ti).replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim()}` : `Centro di Costo${b && b.n}`); // v326: con titolo «Centro di Costo Titolo»
   function sheetHtml(box) {
+    HB = (box.items || []).some(r => r.e);
     const G = groups(box.items), n = tot(box.items), sups = [...new Set(G.map(gSup))].join(' · ');
     return `<!doctype html><html lang="it"><head><meta charset="utf-8"><title>${fileName(box)}</title><style>${PCSS}</style></head><body><div class="bd" id="bd"><div id="pg">
       <div class="h"><div class="l"><div><div class="k">Inventario · contenuto carrello</div><div class="sp">${box.nm ? `<b>${esc(box.nm)}</b> · ` : ''}${esc(sups)}</div></div>
@@ -1663,13 +1709,16 @@
       <div id="tb">${tablesHtml(G, n, bName(box), 1)}</div>
       <div class="f"><span>${esc(bLabel(box))} · ${G.length} articoli · ${n} pezzi</span><span>Stampato il ${new Date().toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' })}</span></div></div></div></body></html>`;
   }
-  function rowsHtml(G) { return G.map(g => g.rows.map((r, i) => `<tr class="${i ? '' : 'g'}">${i ? '<td class="p"></td><td class="c"></td>' : `<td class="p">${esc(g.n)}<small>${esc(gSub(g))}</small></td><td class="c">${esc(g.c || '—')}</td>`}<td class="s">${esc(szLab(r.s))}</td><td class="q">${r.q}</td></tr>`).join('')).join(''); }
+  let HB = false; // v340: il foglio ha la colonna «Codice a barre» (carrello con codici messi)
+  function rowsHtml(G) { return G.map(g => g.rows.map((r, i) => `<tr class="${i ? '' : 'g'}">${i ? '<td class="p"></td><td class="c"></td>' : `<td class="p">${esc(g.n)}<small>${esc(gSub(g))}</small></td><td class="c">${esc(g.c || '—')}</td>`}<td class="s">${esc(szLab(r.s))}</td>${HB ? `<td class="e">${esc(r.e || '')}${r.kf ? `<small>${esc(r.kf)}</small>` : ''}</td>` : ''}<td class="q">${r.q || '—'}</td></tr>`).join('')).join(''); }
   // formato compatto: una riga per articolo + colore, taglie affiancate
   function rowsC(G) { return G.map(g => `<tr class="g"><td class="p">${esc(g.n)}<small>${esc(gSub(g))}</small></td><td class="c">${esc(g.c || '—')}</td><td class="z">${g.rows.map(r => `<span>${esc(szLab(r.s))}&nbsp;<b>${r.q}</b></span>`).join(' ')}</td><td class="q">${tot(g.rows)}</td></tr>`).join(''); }
-  const TH = '<thead><tr><th>Nome prodotto</th><th>Colore</th><th class="s">Taglia</th><th class="q">Quantità</th></tr></thead>';
+  const TH0 = '<thead><tr><th>Nome prodotto</th><th>Colore</th><th class="s">Taglia</th><th class="q">Quantità</th></tr></thead>';
+  const THB = '<thead><tr><th>Nome prodotto</th><th>Colore</th><th class="s">Taglia</th><th class="e">Codice a barre</th><th class="q">Quantità</th></tr></thead>';
   const THC = '<thead><tr><th>Nome prodotto</th><th>Colore</th><th>Taglia e quantità</th><th class="q">Totale</th></tr></thead>';
   function tablesHtml(G, n, bn, cols, cmp) {
-    const foot = `<tfoot><tr><td colspan="3">Totale pezzi · carrello ${bn}</td><td class="q">${n}</td></tr></tfoot>`, th = cmp ? THC : TH, rows = cmp ? rowsC : rowsHtml;
+    if (HB) cmp = 0;
+    const foot = `<tfoot><tr><td colspan="${HB ? 4 : 3}">Totale pezzi · carrello ${bn}</td><td class="q">${n}</td></tr></tfoot>`, th = cmp ? THC : HB ? THB : TH0, rows = cmp ? rowsC : rowsHtml;
     if (cols < 2) return `<table${cmp ? ' class="cmp"' : ''}>${th}<tbody>${rows(G)}</tbody>${foot}</table>`;
     const w = g => (cmp ? 1 + Math.floor(g.rows.length / 6) : g.rows.length), tr = G.reduce((a, g) => a + w(g), 0), parts = []; let cur = [], acc = 0;
     G.forEach(g => { cur.push(g); acc += w(g); if (acc >= tr * (parts.length + 1) / cols && parts.length < cols - 1) { parts.push(cur); cur = []; } });
@@ -1678,6 +1727,7 @@
   }
   // il foglio deve stare SEMPRE in una pagina A4: dal più grande al più compatto, poi due colonne, poi in scala
   function fitOne(d, box) {
+    HB = (box.items || []).some(r => r.e);
     const body = d.getElementById('bd'), H = 190 * 96 / 25.4 - 6; // altezza utile di A4 orizzontale con i margini, in px
     const G = groups(box.items), n = tot(box.items), tb = d.getElementById('tb');
     const pgEl = d.getElementById('pg'), hOf = () => pgEl.getBoundingClientRect().height;
@@ -1715,7 +1765,7 @@
   /* impaginazione del foglio in PDF: misura (dry) e disegno con le stesse regole, così il risultato è esatto */
   function pdfSheet(box) {
     const { jsPDF } = window.jspdf;
-    const G = groups(box.items), n = tot(box.items), sups = [...new Set(G.map(gSup))].join(' · ');
+    const G = groups(box.items), n = tot(box.items), sups = [...new Set(G.map(gSup))].join(' · '), HBP = (box.items || []).some(r => r.e);
     const M = 12, W = 273, TOP = 10, BOT = 210 - 11, PTMM = 0.3528;
     const doc = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'landscape', compress: true });
     doc.setProperties({ title: fileName(box) });
@@ -1749,14 +1799,14 @@
     // una colonna di tabella: f = 'rows' (una riga per taglia) o 'cmp' (una riga per articolo e colore)
     function table(P, x, y, w, o, last, dry) {
       const fs = o.fs, lh = fs * PTMM * 1.18, pad = o.pad, small = Math.max(4.5, fs * 0.62), slh = small * PTMM * 1.2;
-      const cw = o.f === 'rows' ? [0.46, 0.24, 0.12, 0.18] : [0.38, 0.18, 0.32, 0.12];
+      const cw = o.f === 'rows' ? (HBP ? [0.38, 0.18, 0.1, 0.22, 0.12] : [0.46, 0.24, 0.12, 0.18]) : [0.38, 0.18, 0.32, 0.12], XQ = cw.length;
       const X = [x]; cw.forEach((c, i) => X.push(X[i] + c * w));
       const cx = i => X[i] + 1.2, cwid = i => cw[i] * w - 2.4;
       const hfs = Math.max(5, Math.min(8, fs * 0.62)); let yy = y;
       if (!dry) {
         font('bold', hfs); doc.setTextColor(0);
-        const H0 = o.f === 'rows' ? ['NOME PRODOTTO', 'COLORE', 'TAGLIA', 'QUANTITÀ'] : ['NOME PRODOTTO', 'COLORE', 'TAGLIA E QUANTITÀ', 'TOTALE'];
-        H0.forEach((t, i) => { const al = i === 3 ? 'right' : (o.f === 'rows' && i === 2 ? 'center' : 'left'); const tx = al === 'right' ? X[i + 1] - 1.2 : al === 'center' ? (X[i] + X[i + 1]) / 2 : cx(i); doc.text(pt(t), tx, yy + hfs * PTMM, { align: al, charSpace: 0.3 }); });
+        const H0 = o.f === 'rows' ? (HBP ? ['NOME PRODOTTO', 'COLORE', 'TAGLIA', 'CODICE A BARRE', 'QUANTITÀ'] : ['NOME PRODOTTO', 'COLORE', 'TAGLIA', 'QUANTITÀ']) : ['NOME PRODOTTO', 'COLORE', 'TAGLIA E QUANTITÀ', 'TOTALE'];
+        H0.forEach((t, i) => { const al = i === XQ - 1 ? 'right' : (o.f === 'rows' && i === 2 ? 'center' : 'left'); const tx = al === 'right' ? X[i + 1] - 1.2 : al === 'center' ? (X[i] + X[i + 1]) / 2 : cx(i); doc.text(pt(t), tx, yy + hfs * PTMM, { align: al, charSpace: 0.3 }); });
       }
       yy += hfs * PTMM + 1.8;
       if (!dry) { doc.setLineWidth(0.45); doc.setDrawColor(0); doc.line(x, yy, x + w, yy); }
@@ -1773,7 +1823,8 @@
               const ty = yy + pad + fs * PTMM * 0.82;
               if (!i) { font('bold', fs); doc.text(nl, cx(0), ty, { lineHeightFactor: 1.18 }); if (cd) { font('normal', small); doc.setTextColor(80); doc.text(cd, cx(0), ty + nl.length * lh - lh + slh + 0.2); doc.setTextColor(0); } font('normal', fs); doc.text(cl0, cx(1), ty, { lineHeightFactor: 1.18 }); }
               font('bold', fs); doc.text(pt(szLab(r.s)), (X[2] + X[3]) / 2, ty, { align: 'center' });
-              font('bold', fs * 1.25); doc.text(String(r.q), X[4] - 1.2, ty + fs * 0.05, { align: 'right' });
+              if (HBP) { font('normal', fs * 0.95); doc.text(pt(r.e || ''), cx(3), ty); if (r.kf) { font('normal', small); doc.setTextColor(80); doc.text(pt(r.kf), cx(3), ty + slh); doc.setTextColor(0); } }
+              font('bold', fs * 1.25); doc.text(r.q ? String(r.q) : '-', X[XQ] - 1.2, ty + fs * 0.05, { align: 'right' });
             }
             yy += h;
           });
@@ -1796,7 +1847,7 @@
       });
       if (last) {
         const tfs = Math.max(5, fs * 0.95), h = tfs * PTMM + pad * 2 + 1;
-        if (!dry) { doc.setDrawColor(0); doc.setLineWidth(0.45); doc.line(x, yy, x + w, yy); font('bold', tfs); doc.text(pt(`Totale pezzi - carrello ${bName(box)}`), cx(0), yy + pad + 1 + tfs * PTMM * 0.82); font('bold', tfs * 1.15); doc.text(String(n), X[4] - 1.2, yy + pad + 1 + tfs * PTMM * 0.82, { align: 'right' }); }
+        if (!dry) { doc.setDrawColor(0); doc.setLineWidth(0.45); doc.line(x, yy, x + w, yy); font('bold', tfs); doc.text(pt(`Totale pezzi - carrello ${bName(box)}`), cx(0), yy + pad + 1 + tfs * PTMM * 0.82); font('bold', tfs * 1.15); doc.text(String(n), X[XQ] - 1.2, yy + pad + 1 + tfs * PTMM * 0.82, { align: 'right' }); }
         yy += h;
       } else if (!dry) { doc.setDrawColor(0); doc.setLineWidth(0.3); doc.line(x, yy, x + w, yy); }
       return yy - y;
@@ -1832,6 +1883,7 @@
       { f: 'cmp', fs: 10, pad: 1.4, h: 24, cols: 2, code: 1 }, { f: 'cmp', fs: 9, pad: 1.1, h: 20, cols: 2, code: 1 }, { f: 'cmp', fs: 8.5, pad: 0.9, h: 20, cols: 2, code: 0 }, { f: 'cmp', fs: 8, pad: 0.8, h: 20, cols: 3, code: 0 }, { f: 'cmp', fs: 7.5, pad: 0.7, h: 20, cols: 3, code: 0 }
     ];
     for (let c = 3; c <= 4; c++) for (let fs = 7; fs >= 2.5; fs -= 0.5) tries.push({ f: 'cmp', fs, pad: Math.max(0.25, fs * 0.08), h: 20, cols: c, code: 0 });
+    if (HBP) tries.forEach(t => { t.f = 'rows'; });
     const FOOT = 5;
     let pick = tries[tries.length - 1];
     for (const o of tries) { if (layout(o, true) <= BOT - FOOT) { pick = o; break; } }
@@ -1887,6 +1939,21 @@
     const fin = () => { if (done) return; done = true; document.title = t0; if (after) after(); };
     try { w.addEventListener('afterprint', fin); } catch (e) { /* niente */ }
     setTimeout(() => { try { w.focus(); w.print(); } catch (e) { /* stampa non disponibile */ } setTimeout(fin, 800); }, 30);
+  }
+  // v340: il carrello in Excel (CSV con ; per Excel italiano): fornitore, codici, prodotto, colore, taglia, codice a barre, pezzi
+  async function cartXls(h) {
+    const box = h || { n: S.n, nm: S.nm, items: S.items }; if (!box.items || !box.items.length) return;
+    try { await loadBc(); await revBuild(); } catch (e) { /* senza i codici dei listini */ }
+    const cell = v => { const t = String(v ?? ''); return /[;"\n\r]/.test(t) || /^\d{8,}$/.test(t) ? `"${/^\d{8,}$/.test(t) ? '=""' + t + '""' : t.replace(/"/g, '""')}"` : t; };
+    const rows = [['Carrello', 'Nome carrello', 'Fornitore', 'Codice articolo', 'Prodotto', 'Colore / versione', 'Codice colore', 'Taglia', 'Codice a barre', 'Codice fornitore', 'Pezzi']];
+    groups(box.items).forEach(g => g.rows.forEach(r => {
+      const x = r.np ? null : xOf(r.f, r.id, r.cc, r.s), e = r.e || (x && x.e) || (r.np ? '' : (revOf(r.f, r.id, r.cc, r.s)[0] || ''));
+      rows.push([box.ti || box.n, box.nm || '', gSup(g), r.np ? (r.ci || r.cf || '') : (r.id || ''), r.n, r.c || '', r.cc || '', r.s === 'Pz' ? '' : (r.s || ''), e, r.kf || (x && x.k) || r.cf || '', r.q || '']);
+    }));
+    const csv = '\ufeff' + rows.map(r => r.map(cell).join(';')).join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' }), url = URL.createObjectURL(blob), a = document.createElement('a');
+    a.href = url; a.download = `${fileName(box)}.csv`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000);
+    toast(`File Excel del carrello ${bName(box)} scaricato`);
   }
   function remember(box) {
     const v = { n: box.n, t: box.t || Date.now(), items: slim(box.items), notes: box.notes || [], by: C.who || '', u: Date.now() }; if (box.ti) v.ti = box.ti; if (box.nm) v.nm = box.nm;
@@ -1992,6 +2059,8 @@
     if (d.bxcol) { setCol(d.bxcol); return; }
     if (d.bxsq) { const s = d.bxsq; qty[s] = Math.max(0, (qty[s] || 0) + (+d.d)); const c = b.closest('.bx-mc'); c.querySelector('input').value = qty[s] || ''; c.classList.toggle('has', !!qty[s]); updDetSum(); return; }
     if (d.bxrq) { const r = S.items.find(x => rowKey(x) === d.bxrq); if (r) setRowQ(d.bxrq, r.q + (+d.d)); return; }
+    if (d.bxrdel) { S.items = S.items.filter(x => rowKey(x) !== d.bxrdel); save(); reSide(); return; }
+    if (d.bxhx) { const h = S.hist[+d.bxhx]; if (h) cartXls(h); return; }
     if (d.bxgdel) { S.items = S.items.filter(x => gKey(x) !== d.bxgdel); save(); reSide(); return; }
     if (d.bxhp) { const h = S.hist[+d.bxhp]; if (h) printBox(h); return; }
     if (d.bxho) { editBox(+d.bxho); return; }
@@ -2023,6 +2092,9 @@
       case 'scan': scanCamera(); break;
       case 'sups': supPicker(); break;
       case 'gun': gunPanel(); break;
+      case 'bm': { const on = !bm(); if (det) closeDet(); if (root.querySelector('#bx-ov')) return; setBm(on); render(); barToSel(); toast(on ? 'Modalità codici a barre: cerca il prodotto e mettigli il codice' : 'Modalità codici a barre chiusa'); if (on) setTimeout(() => { const qi = root && root.querySelector('#bx-q'); if (qi) try { qi.focus(); } catch (x) { /* niente */ } }, 50); break; }
+      case 'bmdone': bmDone(); break;
+      case 'xls': cartXls(); break;
       case 'bctog': bcOpen = !bcOpen; reBc(); break;
       case 'pkclose': root.querySelectorAll('.bx-pk').forEach(x => x.remove()); break;
       case 'groups': grp = ''; q = ''; cl = ''; { const qi = root.querySelector('#bx-q'); if (qi) qi.value = ''; } list(); break;
