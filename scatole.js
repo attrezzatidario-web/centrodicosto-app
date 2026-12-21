@@ -1,4 +1,4 @@
-/* Inventario a carrelli (v337): prodotti JRC, Payper e Linea libera (a mano) → foglio A4 orizzontale da attaccare sulla scatola.
+/* Inventario a carrelli (v338): prodotti JRC, Payper e Linea libera (a mano) → foglio A4 orizzontale da attaccare sulla scatola.
    Catalogo diviso per categorie come nei Preventivi. Stato salvato sul dispositivo (localStorage «cdc_box»).
    Apertura: window.CDC_BOX.open(ctx) dal pulsante in Preventivi; ctx (facoltativo) = { load(sup), hex(nome colore), groups(), groupOf(classe), cover(articolo) } da app.js,
    così il catalogo già caricato nei Preventivi non si scarica di nuovo. */
@@ -731,7 +731,7 @@
   .bx .bx-tin input::placeholder{font-weight:500;font-size:15px;color:var(--muted,#8a8a93)}
   .bx .bx-tin input.bad{border-color:var(--danger,#e22726);animation:bxsh .3s}
   @keyframes bxsh{25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
-  .bx .bx-hr .nb.ti{display:grid;place-items:center}.bx .bx-hr .nb.ti .bx-i{width:18px;height:18px}
+  .bx .bx-hr .nb.ti{display:grid;place-items:center;width:40px;height:40px;color:var(--muted,#8a8a93)}.bx .bx-hr .nb.ti .bx-i{width:19px;height:19px;stroke-width:1.6}
   @media (pointer:coarse){.bx .bx-md button{height:40px;font-size:14.5px}.bx .bx-tin input{height:52px}}
   .bx .bx-col.ver{height:auto;min-height:48px;padding:8px 12px;text-align:left}
   .bx .bx-col.ver .vt{display:flex;flex-direction:column;gap:2px;line-height:1.25}
@@ -762,7 +762,7 @@
   .bx-devn input:hover{border-color:var(--line,#e7e7e3)}.bx-devn input:focus{border-color:var(--accent,#3362ab);background:var(--surface,#fff)}
   .bx-cr{display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px 8px;padding:10px 0;border-bottom:1px solid var(--line,#e7e7e3)}
   .bx-crh{display:flex;align-items:center;gap:12px;min-width:0;border:0;background:transparent;padding:4px 0;text-align:left;font:inherit;color:inherit;cursor:pointer}
-  .bx-crh .nb{width:46px;height:46px;border-radius:11px;background:var(--bg,#f6f6f4);display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:700;flex:none;font-variant-numeric:tabular-nums}
+  .bx-crh .nb{width:40px;height:40px;border-radius:10px;background:var(--bg,#f6f6f4);color:var(--muted,#8a8a93);display:flex;align-items:center;justify-content:center;flex:none}.bx-crh .nb .bx-i{width:19px;height:19px;stroke-width:1.6}
   .bx-cr.me .nb{background:var(--accent,#3362ab);color:#fff}
   .bx-crh .t{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
   .bx-crh b{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -770,7 +770,7 @@
   .bx-crh .st{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--ink-2,#52525b);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .bx-cra{display:flex;align-items:center;gap:4px}
   .bx-cra .bx-b{height:36px}
-  .bx-crl{grid-column:1/-1;margin:2px 0 4px 58px;padding:8px 10px;border-radius:10px;background:var(--bg,#f6f6f4);font-size:12.5px;max-height:220px;overflow:auto}
+  .bx-crl{grid-column:1/-1;margin:2px 0 4px 52px;padding:8px 10px;border-radius:10px;background:var(--bg,#f6f6f4);font-size:12.5px;max-height:220px;overflow:auto}
   .bx-crl div{display:flex;justify-content:space-between;gap:10px;padding:3px 0}
   .bx-crl span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink-2,#52525b)}
   .bx-crl b{font-variant-numeric:tabular-nums}
@@ -979,13 +979,13 @@
         const me = c.id === S.cid, act = c.dev && !me && Date.now() - (+c.at || 0) < 15 * 60e3, k = tot(c.items || []), G = groups(c.items || []);
         const st = me ? 'Su questo dispositivo' : c.dev ? `${act ? 'In uso' : 'Lasciato'} su ${esc(c.dn || 'un altro dispositivo')}${c.by && c.by !== C.who ? ' · ' + esc(c.by) : ''} · ${ago(c.at)}` : `Libero · ${ago(c.at)}`;
         return `<div class="bx-cr${me ? ' me' : ''}${cOpen === c.id ? ' op' : ''}">
-          <button type="button" class="bx-crh" data-bxcv="${esc(c.id)}" aria-expanded="${cOpen === c.id}"><span class="nb">${esc(c.n)}</span><span class="t"><b>Carrello ${esc(c.n)}${c.nm ? ' · ' + esc(c.nm) : ''}</b><small>${k} ${k === 1 ? 'pezzo' : 'pezzi'} · ${G.length} ${G.length === 1 ? 'articolo' : 'articoli'}${c.ed ? ' · riaperto' : ''}</small><span class="st"><i class="bx-dot${me ? ' me' : act ? ' on' : ''}"></i>${st}</span></span></button>
+          <button type="button" class="bx-crh" data-bxcv="${esc(c.id)}" aria-expanded="${cOpen === c.id}"><span class="nb">${ic('cart')}</span><span class="t"><b>Carrello ${esc(c.n)}${c.nm ? ' · ' + esc(c.nm) : ''}</b><small>${k} ${k === 1 ? 'pezzo' : 'pezzi'} · ${G.length} ${G.length === 1 ? 'articolo' : 'articoli'}${c.ed ? ' · riaperto' : ''}</small><span class="st"><i class="bx-dot${me ? ' me' : act ? ' on' : ''}"></i>${st}</span></span></button>
           <div class="bx-cra">${me ? `<button type="button" class="bx-b" data-bx="cartback">Apri</button>` : `<button type="button" class="bx-b${act ? '' : ' pri'}" data-bxtake="${esc(c.id)}">Prendi</button>`}<button type="button" class="bx-del" data-bxcd="${esc(c.id)}" title="Elimina" aria-label="Elimina il carrello ${esc(c.n)}">${ic('trash')}</button></div>
           ${cOpen === c.id ? `<div class="bx-crl">${G.length ? G.slice(0, 40).map(g => `<div><span>${esc(g.n)}${g.c ? ' · ' + esc(g.c) : ''}</span><b>${tot(g.rows)}</b></div>`).join('') + (G.length > 40 ? `<div><span>… altri ${G.length - 40} articoli</span></div>` : '') : '<div><span>Vuoto</span></div>'}</div>` : ''}
         </div>`;
       }).join('') : `<div class="bx-rempty">${ic('cart')}<br>Nessun carrello aperto.<br>Creane uno o inizia a mettere articoli: si crea da solo.</div>`}</div>`;
     }
-    return head + `<div class="bx-rows">${H.length ? H.map(h => `<div class="bx-hr"><span class="nb${h.ti ? ' ti' : ''}">${h.ti ? ic('pen') : h.n}</span><div class="t"><b>${esc(bLabel(h))}</b><small>${fmtD(h.t)} · ${groups(h.items).length} articoli · ${tot(h.items)} pezzi${h.by ? ' · ' + esc(h.by) : ''}${cartsAll().some(c => String(c.ed) === String(h.n)) ? ' · <b class="ro">riaperto</b>' : ''}</small></div>
+    return head + `<div class="bx-rows">${H.length ? H.map(h => `<div class="bx-hr"><span class="nb ti">${ic('box')}</span><div class="t"><b>${esc(bLabel(h))}</b><small>${fmtD(h.t)} · ${groups(h.items).length} articoli · ${tot(h.items)} pezzi${h.by ? ' · ' + esc(h.by) : ''}${cartsAll().some(c => String(c.ed) === String(h.n)) ? ' · <b class="ro">riaperto</b>' : ''}</small></div>
           <button type="button" class="bx-b bx-ib" data-bxhp="${h._i}" title="Ristampa" aria-label="Ristampa il carrello ${esc(bName(h))}">${ic('print')}</button><button type="button" class="bx-b bx-ib" data-bxho="${h._i}" title="Riapri per modificare o aggiungere" aria-label="Riapri il carrello ${esc(bName(h))}">${ic('pen')}</button><button type="button" class="bx-del" data-bxhd="${h._i}" title="Elimina" aria-label="Elimina il carrello ${esc(bName(h))}">${ic('trash')}</button>${(h.notes || []).length ? `<div class="bx-hns">${h.notes.map(x => `<span class="bx-hn" style="--nc:${ncHex(x.c)}">${esc(x.t)}</span>`).join('')}</div>` : ''}</div>`).join('') + `<div class="bx-hx"><button type="button" class="bx-b gh" data-bx="hdelall" style="color:var(--danger,#e22726)">${ic('trash')}Elimina tutti i carrelli chiusi</button></div>` : `<div class="bx-rempty">${ic('hist')}<br>Nessun carrello chiuso.<br>«Stampa e chiudi» li salva qui.</div>`}</div>`;
   }
 
