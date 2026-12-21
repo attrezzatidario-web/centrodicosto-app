@@ -1,4 +1,4 @@
-/* Inventario a carrelli (v340): prodotti JRC, Payper e Linea libera (a mano) → foglio A4 orizzontale da attaccare sulla scatola.
+/* Inventario a carrelli (v341): prodotti JRC, Payper e Linea libera (a mano) → foglio A4 orizzontale da attaccare sulla scatola.
    Catalogo diviso per categorie come nei Preventivi. Stato salvato sul dispositivo (localStorage «cdc_box»).
    Apertura: window.CDC_BOX.open(ctx) dal pulsante in Preventivi; ctx (facoltativo) = { load(sup), hex(nome colore), groups(), groupOf(classe), cover(articolo) } da app.js,
    così il catalogo già caricato nei Preventivi non si scarica di nuovo. */
@@ -751,6 +751,8 @@
   .bx-bmi span{flex:1;min-width:0}.bx-bmi b{font-weight:600}
   .bx-bmi .bx-b{flex:none;height:34px;color:#fff;border-color:rgba(255,255,255,.3);background:transparent}
   .bx-bcgo{height:42px;font-size:14px}
+  .bx-bcbt{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+  .bx-inc{display:inline-flex;align-items:center;gap:5px;font-style:normal;font-size:13px;font-weight:600;color:#16a34a;padding:0 6px}.bx-inc .bx-i{width:16px;height:16px}
   .bx-szc.bc{gap:8px;padding:4px 4px 4px 10px;background:var(--bg,#f6f6f4)}
   .bx-szc.bc code{font:600 13px/1 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.3px}
   .bx-szc.bc small{font-size:11.5px;color:var(--muted,#8a8a93)}
@@ -1186,7 +1188,7 @@
     const rows = szs.map(s => {
       const off = revOf(sup, det.id, c[0], s), x = xOf(sup, det.id, c[0], s);
       const codes = [...off.map(e => `<span class="o" title="Dal listino del fornitore">${esc(e)}</span>`), x && x.e && !off.includes(x.e) ? `<span class="m" title="Aggiunto a mano">${esc(x.e)}</span>` : ''].filter(Boolean).join('');
-      return `<div class="bx-bcr">${one ? '' : `<b class="bsz">${esc(s)}</b>`}<div class="bcd">${codes || '<span class="no">Nessun codice a barre</span>'}${x && x.k ? `<small>Cod. fornitore <b>${esc(x.k)}</b></small>` : ''}</div>${bm() ? `<button type="button" class="bx-b${off.length || (x && x.e) ? '' : ' pri'} bx-bcgo" data-bxbc="${esc(s)}">${ic('bar')}${x && x.e ? 'Cambia codice' : off.length ? 'Aggiungi un codice' : 'Codice a barre'}</button>` : `<button type="button" class="bx-b" data-bxbc="${esc(s)}">${x ? ic('pen') + 'Modifica' : ic('plus') + 'Aggiungi'}</button>`}</div>`;
+      return `<div class="bx-bcr">${one ? '' : `<b class="bsz">${esc(s)}</b>`}<div class="bcd">${codes || '<span class="no">Nessun codice a barre</span>'}${x && x.k ? `<small>Cod. fornitore <b>${esc(x.k)}</b></small>` : ''}</div>${bm() ? (() => { const has = off.length || (x && x.e), inC = S.items.some(r => r.f === sup && r.id === det.id && r.cc === c[0] && r.s === s && (r.e || r.kf)); return `<div class="bx-bcbt">${inC ? `<em class="bx-inc">${ic('check')}Nel carrello</em>` : has ? `<button type="button" class="bx-b pri bx-bcgo" data-bxbcin="${esc(s)}">${ic('cart')}Metti nel carrello</button>` : ''}<button type="button" class="bx-b${has ? '' : ' pri'} bx-bcgo" data-bxbc="${esc(s)}">${ic('bar')}${x && x.e ? 'Cambia codice' : has ? 'Altro codice' : 'Codice a barre'}</button></div>`; })() : `<button type="button" class="bx-b" data-bxbc="${esc(s)}">${x ? ic('pen') + 'Modifica' : ic('plus') + 'Aggiungi'}</button>`}</div>`;
     }).join('');
     return `${u ? `<div class="bx-bcu">${ic('bar')}<span>Codice letto e non trovato: <b>${esc(u)}</b><br>Tocca «${bm() ? 'Codice a barre' : 'Aggiungi'}»${one ? '' : ' sulla taglia giusta'} per associarlo a questo prodotto.</span></div>` : ''}${BCM && REVR ? '' : '<div class="bx-bcw">Carico i codici dei listini…</div>'}${rows}<p class="bx-bcn">I codici aggiunti valgono per tutti i profili e in tutto il gestionale: Preventivi, Magazzino, DDT e Scatole.</p>`;
   }
@@ -1200,7 +1202,7 @@
   // finestra per aggiungere o cambiare i codici di una variante (taglia del colore aperto)
   function bcForm(sz) {
     if (!det || !root) return;
-    if (!canW()) { toast(DB() ? 'Per salvare i codici serve il permesso Preventivi «Modifica»' : 'Qui i codici non si possono salvare'); return; }
+    if (!canW() && !bm()) { toast(DB() ? 'Per salvare i codici serve il permesso Preventivi «Modifica»' : 'Qui i codici non si possono salvare'); return; }
     const it = det, c = curCol(), cat = cats[sup], k0 = sup, me = [k0, it.id, c[0], sz].join('|'), key = xKey(k0, it.id, c[0], sz), x = xOf(k0, it.id, c[0], sz) || {}, off = revOf(k0, it.id, c[0], sz);
     const o = document.createElement('div'); o.className = 'bx-ask bx-bcf';
     o.innerHTML = `<form class="bx-askb" role="dialog" aria-modal="true" aria-label="Codici del prodotto" autocomplete="off">
@@ -1233,10 +1235,11 @@
       if (ev && (ev.length < 8 || ev.length > 14)) return bad('Il codice a barre deve avere da 8 a 14 cifre.');
       if (!ev && !kv) { if (x.e || x.k) { dbDel([key]); end(); if (bm()) bmCart(it, c, sz, '', ''); reBc(); toast('Codici tolti da questo prodotto'); return; } return bad('Scrivi il codice a barre o il codice fornitore.'); }
       if (ev) { const ow = xHit(ev) || (BCM && (BCM.get(ev) || (ev.length === 12 ? BCM.get('0' + ev) : null))); if (ow && ow.join('|') !== me) return bad(`Questo codice è già di un altro prodotto: ${ownerName(ow)}.`); }
-      if (!dbPut(key, { e: ev, k: kv, by: C.who || '', t: Date.now() })) return bad('Non riesco a salvare: controlla la connessione.');
+      const only = bm() && !canW(); // senza permesso: il codice resta solo nel carrello
+      if (!only && !dbPut(key, { e: ev, k: kv, by: C.who || '', t: Date.now() })) return bad('Non riesco a salvare: controlla la connessione.');
       if (ev && ev === unkFresh()) lastUnk = null;
       end();
-      if (bm()) { bmCart(it, c, sz, ev, kv); try { navigator.vibrate && navigator.vibrate(15); } catch (x2) { /* niente */ } beep(true); toast(ev ? `Codice salvato nel gestionale e ${nelC()}` : `Codice fornitore salvato e ${nelC()}`); if (sizesOf(it, c).length === 1) { bmDone(); return; } reBc(); return; }
+      if (bm()) { bmCart(it, c, sz, ev, kv); try { navigator.vibrate && navigator.vibrate(15); } catch (x2) { /* niente */ } beep(true); toast(only ? `Codice messo ${nelC()} (il tuo accesso non lo salva nel gestionale)` : ev ? `Codice salvato nel gestionale e ${nelC()}` : `Codice fornitore salvato e ${nelC()}`); if (sizesOf(it, c).length === 1) { bmDone(); return; } reBc(); return; }
       reBc(); toast(ev ? 'Codice salvato: la pistola ora apre questo prodotto' : 'Codice fornitore salvato');
     });
     document.addEventListener('keydown', kk, true);
@@ -1260,7 +1263,7 @@
     if (!ev && !kv) { if (ex) { delete ex.e; delete ex.kf; if (!ex.q) S.items.splice(S.items.indexOf(ex), 1); } }
     else if (ex) { if (ev) ex.e = ev; else delete ex.e; if (kv) ex.kf = kv; else delete ex.kf; }
     else { if (ev) row.e = ev; if (kv) row.kf = kv; S.items.push(row); }
-    saveNow(); reSide();
+    saveNow(); reSide(); if (det) reBc();
   }
   const bmDone = () => { closeDet(true); const qi = root && root.querySelector('#bx-q'); if (qi) setTimeout(() => { try { qi.focus({ preventScroll: true }); qi.select(); } catch (e) { /* niente */ } }, 40); };
   const GUN_M = [
@@ -1365,8 +1368,10 @@
       // v340: codici a barre: il codice è già di un prodotto → si apre lì (niente pezzi)
       if (!det || det.id !== id) { closeDet(true); openDet(id); }
       if (col && dCol !== cc) setCol(cc);
+      const okSz = col && sizesOf(it, col).includes(sz);
+      if (okSz) bmCart(it, col, sz, code, (xOf(k, id, cc, sz) || {}).k || '');
       bcOpen = true; reBc(); beep(true);
-      const msg = `${it.n}${col ? ' · ' + colNm(cat, col) : ''}${sz && sz !== 'Pz' ? ' · ' + sz : ''} · ha già questo codice`; flashMsg(msg, false); return { ok: true, msg };
+      const msg = `${it.n}${col ? ' · ' + colNm(cat, col) : ''}${sz && sz !== 'Pz' ? ' · ' + sz : ''} · ${okSz ? 'ha già il codice: messo ' + nelC() : 'ha già questo codice'}`; flashMsg(msg, false); return { ok: true, msg };
     }
     const GM = gun().m; // v330: modalità della pistola
     if (GM === 'cart' && col && sizesOf(it, col).includes(sz)) return cartAdd(cat, it, col, sz);
@@ -2051,6 +2056,7 @@
       toast(on ? `${nm} fissato nella barra` : `${nm} tolto dalla barra`); return;
     }
     if (d.bxbc != null) { bcForm(d.bxbc); return; }
+    if (d.bxbcin != null && det) { const c0 = curCol(), sz = d.bxbcin, x = xOf(sup, det.id, c0[0], sz) || {}, e = x.e || revOf(sup, det.id, c0[0], sz)[0] || ''; bmCart(det, c0, sz, e, x.k || ''); reBc(); beep(true); toast(`${det.n}${sz !== 'Pz' && sz !== 'TU' ? ' · ' + sz : ''} messo ${nelC()}`); return; }
     if (d.bxsup) { root.querySelectorAll('.bx-pk').forEach(x => x.remove()); useSup(d.bxsup); if (d.bxsup === sup) { if (grp || q) { grp = ''; q = ''; cl = ''; render(); } return; } sup = d.bxsup; grp = ''; q = ''; cl = ''; lim = 30; render(); barToSel(); return; }
     if (d.bxgrp) { grp = d.bxgrp; cl = ''; lim = 30; list(); return; }
     if (d.bxcl != null) { cl = d.bxcl; lim = 30; list(); return; }
