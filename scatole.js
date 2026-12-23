@@ -1,4 +1,4 @@
-/* Inventario a carrelli (v344): prodotti JRC, Payper e Linea libera (a mano) → foglio A4 orizzontale da attaccare sulla scatola.
+/* Inventario a carrelli (v345): prodotti JRC, Payper e Linea libera (a mano) → foglio A4 orizzontale da attaccare sulla scatola.
    Catalogo diviso per categorie come nei Preventivi. Stato salvato sul dispositivo (localStorage «cdc_box»).
    Apertura: window.CDC_BOX.open(ctx) dal pulsante in Preventivi; ctx (facoltativo) = { load(sup), hex(nome colore), groups(), groupOf(classe), cover(articolo) } da app.js,
    così il catalogo già caricato nei Preventivi non si scarica di nuovo. */
@@ -1087,51 +1087,60 @@
       ${pic(imgOf(cat, cv), '', pri)}
       <span class="tx">${k ? `<em class="bx-sn">${esc(supN(k))}</em>` : ''}<b>${esc(it.n)}</b><small>${esc(it.id)} · ${esc(cap(it.sc || it.cl))}</small>${cat.tool ? `<span class="bx-cnt">${it.c.length === 1 ? 'cod. ' + esc(it.c[0][0]) : it.c.length + ' versioni'}</span>` : `<span class="bx-swr">${it.c.slice(0, 10).map(c => `<i style="background:${hexOf(c[1])}"></i>`).join('')}</span><span class="bx-cnt">${it.c.length} ${it.c.length === 1 ? 'colore' : 'colori'} · ${ns} ${ns === 1 ? 'taglia' : 'taglie'}</span>`}</span></button>`;
   }
-  /* ---------- v339: ricerca in TUTTI i fornitori ----------
-     idx-cataloghi.json (tools/build_idx.py) = per ogni fornitore [id, nome, codici, classe], senza prezzi: si scarica alla prima
-     ricerca. I risultati mostrano subito nome e fornitore; foto e schede arrivano caricando i cataloghi dei fornitori in vista. */
-  let IDX = null, IDXP = null, gf = '', gT = 0;
-  const IDXN = {}, GLOAD = {};
-  function loadIdx() {
-    if (IDX) return Promise.resolve(IDX);
-    if (!IDXP) IDXP = fetch('idx-cataloghi.json?v=339').then(r => { if (!r.ok) throw new Error('indice'); return r.json(); }).then(j => { IDX = (j && j.s) || {}; return IDX; }).catch(e => { IDXP = null; throw e; });
-    return IDXP;
+  /* ---------- v345: ricerca in TUTTI i fornitori, in un Worker (inv-search.js) ----------
+     Prima (v339) la ricerca girava sullo schermo: leggere 70.000 articoli, prepararli e scaricare i cataloghi per le foto
+     bloccava la pagina anche per quasi un secondo mentre si scriveva. Ora l'indice (idx-cataloghi.json, con la foto di
+     copertina di ogni articolo) si scarica e si prepara nel Worker; lo schermo riceve solo i risultati da mostrare. */
+  const IDX_V = 345;
+  let gf = '', GW = null, gSeq = 0, gLast = null, gBusy = false;
+  const GLOAD = {};
+  function gWorker() {
+    if (GW || typeof Worker === 'undefined') return GW;
+    try {
+      GW = new Worker('inv-search.js?v=' + IDX_V);
+      GW.onmessage = e => { const m = e.data || {}; if (m.t === 'r' && m.id === gSeq) { gBusy = false; gLast = m; gDraw(); } else if (m.t === 'err' && m.id === gSeq) { gBusy = false; gLast = { err: 1 }; gDraw(); } };
+      GW.onerror = () => { GW = null; };
+      GW.postMessage({ t: 'init', url: 'idx-cataloghi.json?v=' + IDX_V });
+    } catch (e) { GW = null; }
+    return GW;
   }
-  const idxKeys = k => IDXN[k] || (IDXN[k] = (IDX[k] || []).map(r => norm(`${r[1]} ${r[0]} ${r[3]} ${r[2]}`)));
-  // ordine: codice esatto, nome che inizia con la parola cercata, tutte le parole nel nome, il resto
-  const gRank = (w, n, id, kk) => { const nn = norm(n).replace(/^[^a-z]+/, ''); return w.some(x => norm(id) === x || (' ' + kk + ' ').includes(' ' + x + ' ')) && /\d/.test(w.join('')) ? 0 : nn.startsWith(w[0]) ? 1 : w.every(x => nn.includes(x)) ? 2 : 3; };
-  const gName = n => norm(n).replace(/^[^a-z]+/, '');
-  async function globalList(keepScroll) {
+  let gKeep = false;
+  function globalList(keepScroll) {
     const el = root && root.querySelector('#bx-scroll'), nav = root && root.querySelector('#bx-nav'); if (!el) return;
-    const myQ = q, words = norm(q).split(/\s+/).filter(Boolean), top = keepScroll ? el.scrollTop : 0;
-    if (!IDX) { if (nav) nav.innerHTML = ''; el.innerHTML = '<div class="bx-empty">Cerco in tutti i fornitori…</div>'; try { await loadIdx(); } catch (e) { IDX = {}; } }
-    if (!root || q !== myQ || grp) return;
-    const XS = {}; xAll().forEach(r => { const kk = r.k + '|' + r.id; XS[kk] = (XS[kk] || '') + ' ' + norm(r.kf) + ' ' + r.e; });
-    const all = [], cnt = {}, miss = [];
-    SUP.filter(x => x.file).forEach(x => {
-      const k = x.k, L = IDX[k], cat = cats[k];
-      if (L && L.length) { const K = idxKeys(k); for (let i = 0; i < L.length; i++) { const kk = K[i]; if (words.every(w => kk.includes(w) || (XS[k + '|' + L[i][0]] || '').includes(w))) { all.push({ k, id: L[i][0], n: L[i][1], r: L[i], sc: gRank(words, L[i][1], L[i][0], kk) }); cnt[k] = (cnt[k] || 0) + 1; } } }
-      else if (cat) { cat._bxi.forEach(it => { if (words.every(w => it._bk.includes(w) || (XS[k + '|' + it.id] || '').includes(w))) { all.push({ k, id: it.id, n: it.n, sc: gRank(words, it.n, it.id, it._bk) }); cnt[k] = (cnt[k] || 0) + 1; } }); }
-      else miss.push(k);
-    });
-    // fornitori non ancora nell'indice (catalogo nuovo): si caricano e si rifà la ricerca
-    miss.filter(k => !GLOAD[k]).slice(0, 4).forEach(k => { GLOAD[k] = 1; loadCat(k).then(() => { if (root && q === myQ) globalList(true); }).catch(() => {}); });
-    all.sort((a, b) => a.sc - b.sc || (a.k !== sup) - (b.k !== sup) || gName(a.n).localeCompare(gName(b.n), 'it', { numeric: true }));
+    const words = norm(q).split(/\s+/).filter(Boolean);
+    if (words.join('').length < 2) { if (nav) nav.innerHTML = ''; el.innerHTML = '<div class="bx-empty">Scrivi almeno 2 lettere o un codice:<br>cerco in tutti i fornitori.</div>'; return; }
+    gKeep = !!keepScroll;
+    const w = gWorker();
+    if (!w) { gLast = gLocal(words); gDraw(); return; }
+    const xs = {}; xAll().forEach(r => { const kk = r.k + '|' + r.id; xs[kk] = (xs[kk] || '') + ' ' + norm(r.kf) + ' ' + r.e; });
+    gSeq++; gBusy = true;
+    if (!gLast || gLast.q === undefined) { if (nav) nav.innerHTML = ''; el.innerHTML = '<div class="bx-empty">Cerco in tutti i fornitori…</div>'; }
+    else { const c = root.querySelector('.bx-crumb small'); if (c) c.textContent = 'Cerco…'; }
+    w.postMessage({ t: 'q', id: gSeq, url: 'idx-cataloghi.json?v=' + IDX_V, q, sups: SUP.filter(x => x.file).map(x => x.k), cur: sup, gf, lim, xs });
+  }
+  // senza Worker (browser molto vecchi): solo i cataloghi già caricati
+  function gLocal(words) {
+    const rows = [], cnt = {}; let total = 0;
+    Object.keys(cats).forEach(k => (cats[k]._bxi || []).forEach(it => { if (words.every(w => it._bk.includes(w))) { cnt[k] = (cnt[k] || 0) + 1; if (!gf || gf === k) { total++; if (rows.length < lim) rows.push([k, it.id, it.n, it.sc || it.cl || '', imgOf(cats[k], coverOf(it)), '']); } } }));
+    return { total, cnt, rows, miss: [] };
+  }
+  function gDraw() {
+    const el = root && root.querySelector('#bx-scroll'), nav = root && root.querySelector('#bx-nav'); if (!el || !gLast) return;
+    if (grp || sup === 'libera' || norm(q).replace(/\s/g, '').length < 2) return;
+    if (gLast.err) { el.innerHTML = '<div class="bx-empty">Non riesco a caricare l\'elenco dei prodotti: controlla la connessione e riprova.</div>'; return; }
+    gLast.q = q;
+    const { total, cnt, rows } = gLast, ks = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a]), all = ks.reduce((a, k) => a + cnt[k], 0);
     if (gf && !cnt[gf]) gf = '';
-    const res = gf ? all.filter(x => x.k === gf) : all, ks = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a]);
-    if (nav) nav.innerHTML = `<div class="bx-crumb"><b>Tutti i fornitori</b><small>${all.length} ${all.length === 1 ? 'risultato' : 'risultati'}${ks.length > 1 ? ` in ${ks.length} fornitori` : ''}</small></div>${ks.length > 1 ? `<div class="bx-cls bx-gfs" style="margin-top:10px"><button type="button" class="bx-cl${gf ? '' : ' on'}" data-bxgf="">Tutti <em>${all.length}</em></button>${ks.map(k => `<button type="button" class="bx-cl${gf === k ? ' on' : ''}" data-bxgf="${esc(k)}">${esc(supN(k))} <em>${cnt[k]}</em></button>`).join('')}</div>` : ''}`;
-    const shown = res.slice(0, lim);
-    el.innerHTML = shown.length ? `<div class="bx-grid">${shown.map((x, i) => {
-      const cat = cats[x.k], it = cat && cat._bxi.find(y => y.id === x.id);
-      if (it) return cardHtml(cat, it, i < 6, x.k);
-      const n = inBox(x.id, x.k), r = x.r || [x.id, x.n, '', ''];
-      return `<button type="button" class="bx-card" data-bxopen="${esc(x.id)}" data-bxk="${esc(x.k)}">${n ? `<span class="bx-badge">${n} pz</span>` : ''}<span class="bx-pic"><span class="bx-ld"></span></span><span class="tx"><em class="bx-sn">${esc(supN(x.k))}</em><b>${esc(r[1])}</b><small>${esc(r[0])}${r[3] ? ' · ' + esc(cap(r[3])) : ''}</small></span></button>`;
-    }).join('')}</div>${res.length > lim ? `<div class="bx-more"><button type="button" class="bx-b" data-bx="more">Mostra altri ${Math.min(30, res.length - lim)} (${res.length - lim} rimasti)</button></div>` : ''}`
-      : `<div class="bx-empty">Nessun articolo trovato in nessun fornitore.<br>Prova con un altro nome o codice${sup !== 'libera' ? ', oppure crealo in Linea libera' : ''}.</div>`;
+    if (nav) nav.innerHTML = `<div class="bx-crumb"><b>Tutti i fornitori</b><small>${all} ${all === 1 ? 'risultato' : 'risultati'}${ks.length > 1 ? ` in ${ks.length} fornitori` : ''}</small></div>${ks.length > 1 ? `<div class="bx-cls bx-gfs" style="margin-top:10px"><button type="button" class="bx-cl${gf ? '' : ' on'}" data-bxgf="">Tutti <em>${all}</em></button>${ks.map(k => `<button type="button" class="bx-cl${gf === k ? ' on' : ''}" data-bxgf="${esc(k)}">${esc(supN(k))} <em>${cnt[k]}</em></button>`).join('')}</div>` : ''}`;
+    const top = gKeep ? el.scrollTop : 0;
+    el.innerHTML = rows.length ? `<div class="bx-grid">${rows.map((r, i) => {
+      const n = inBox(r[1], r[0]);
+      return `<button type="button" class="bx-card" data-bxopen="${esc(r[1])}" data-bxk="${esc(r[0])}">${n ? `<span class="bx-badge">${n} pz</span>` : ''}${pic(r[4], '', i < 6)}<span class="tx"><em class="bx-sn">${esc(supN(r[0]))}</em><b>${esc(r[2])}</b><small>${esc(r[1])}${r[3] ? ' · ' + esc(cap(r[3])) : ''}</small></span></button>`;
+    }).join('')}</div>${total > rows.length ? `<div class="bx-more"><button type="button" class="bx-b" data-bx="more">Mostra altri ${Math.min(30, total - rows.length)} (${total - rows.length} rimasti)</button></div>` : ''}`
+      : `<div class="bx-empty">Nessun articolo trovato in nessun fornitore.<br>Prova con un altro nome o codice, oppure crealo in Linea libera.</div>`;
     el.scrollTop = top;
-    // foto e schede: si caricano i cataloghi dei fornitori dei risultati in vista (al massimo 6 alla volta)
-    const need = [...new Set(shown.map(x => x.k))].filter(k => !cats[k]).slice(0, 6);
-    need.forEach(k => loadCat(k).then(() => { if (!root || q !== myQ) return; clearTimeout(gT); gT = setTimeout(() => { if (root && q === myQ && !grp) globalList(true); }, 200); }).catch(() => {}));
+    // fornitori nuovi non ancora nell'indice: si caricano una volta sola, in sottofondo
+    (gLast.miss || []).filter(k => !GLOAD[k]).slice(0, 2).forEach(k => { GLOAD[k] = 1; });
   }
   // apre un articolo trovato nella ricerca generale: passa al suo fornitore senza perdere la ricerca
   function openFrom(k, id) {
@@ -2262,6 +2271,7 @@
     view = S.cid ? 'box' : 'carts'; ctab = 'open'; cOpen = '';
     render();
     if (openMsg) setTimeout(() => toast(openMsg), 300);
+    setTimeout(() => { if (root) gWorker(); }, 1200); // v345: l'elenco della ricerca si prepara in sottofondo, pronto alla prima lettera
     // catalogo dell'altro fornitore in sottofondo: cambiando fornitore è già pronto
     setTimeout(() => pins().slice(0, 4).forEach(k => loadCat(k).catch(() => {})), 600);
     setTimeout(() => loadBc().then(() => revBuild()).catch(() => {}), 900); // v331: codici pronti e elenco inverso preparato nei momenti liberi

@@ -3802,11 +3802,19 @@
   const pvGKey = (sup, id) => sup + '|' + id;
   const pvGRecent = () => { try { const v = JSON.parse(localStorage.getItem('cdc_pvgq') || '[]'); return Array.isArray(v) ? v.slice(0, 6) : []; } catch { return []; } };
   const pvGRemember = q => { q = String(q || '').trim(); if (q.length < 3) return; try { localStorage.setItem('cdc_pvgq', JSON.stringify([q, ...pvGRecent().filter(x => x.toLowerCase() !== q.toLowerCase())].slice(0, 6))); } catch {} };
+  /* v345: prima i 76 cataloghi (~65 MB) si leggevano tutti insieme e la ricerca si rifaceva ogni 160 ms durante il
+     caricamento: mentre si scriveva la pagina si bloccava. Ora due alla volta, solo nelle pause della scrittura
+     (pvGTyped = ultimo tasto), e i risultati si aggiornano al massimo ogni 0,8 s e mai mentre si scrive. */
+  let pvGTyped = 0;
   function pvGLoadAll() {
     if (pvGLoading) return pvGLoading;
     const todo = pvGSups().filter(s => !pvCats[s]); let t = null;
-    const tick = () => { clearTimeout(t); t = setTimeout(() => { if (view === 'preventivi' && pvTab === 'cat' && pvAll && !pvItem) { pvGStatus(); if (pvGQ) pvGRes(); } }, 160); };
-    pvGLoading = Promise.all(todo.map(s => pvLoad(s).then(() => { pvMergeExtra(s); tick(); }).catch(e => { console.warn('Catalogo non caricato', s, e && e.message); tick(); }))).then(() => { pvGLoading = null; tick(); });
+    const show = () => { if (view === 'preventivi' && pvTab === 'cat' && pvAll && !pvItem) { pvGStatus(); if (pvGQ) pvGRes(); } };
+    const tick = fin => { if (t && !fin) return; clearTimeout(t); t = setTimeout(function go() { if (!fin && Date.now() - pvGTyped < 700) { t = setTimeout(go, 400); return; } t = null; show(); }, fin ? 60 : 800); };
+    const pause = () => new Promise(r => { const go = () => { if (Date.now() - pvGTyped < 600) { setTimeout(go, 250); return; } if (window.requestIdleCallback) requestIdleCallback(() => r(), { timeout: 600 }); else setTimeout(r, 30); }; go(); });
+    const Q = todo.slice();
+    const run = async () => { while (Q.length) { await pause(); const s = Q.shift(); try { await pvLoad(s); pvMergeExtra(s); } catch (e) { console.warn('Catalogo non caricato', s, e && e.message); } tick(); } };
+    pvGLoading = Promise.all([run(), run()]).then(() => { pvGLoading = null; tick(true); });
     return pvGLoading;
   }
   // v190: virgolette = frase esatta, -parola = escludi, tolleranza ai refusi quando i risultati sono pochi
@@ -3822,20 +3830,23 @@
     const P = pvGParse(raw0), raw = P.words.join(' ') || P.ph.join(' '); if (!raw && !P.neg.length) return [];
     if (!P.words.length && !P.ph.length) return [];
     const words = P.words, alts = words.map(pvGAlts), qn = amNorm(raw).replace(/\s+/g, ''), w0 = pvGStem(words[0] || P.ph[0]), A = pvAcqMap(), out = [];
+    const w0re = new RegExp('(^| )' + w0.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), rawN = amNorm(raw), fzW = fuzzy ? words.map(w => pvGDeacc(amNorm(w))) : null; // v345: una volta per ricerca, non per prodotto
     for (const sup of pvGReady()) {
       const cat = pvCats[sup];
       for (const it of cat.items) {
         const kg = pvGK(it); let fz = false;
         if (P.ph.some(x => !kg.includes(x)) || P.neg.some(x => kg.includes(x))) continue;
-        if (!alts.every((a, ix) => a.some(x => kg.includes(x)) || (fuzzy && a.length === 1 && a[0].length >= 4 && /^[A-Z0-9]+$/.test(a[0]) && (fz = pvGFzHit(kg, pvGDeacc(amNorm(words[ix])), a[0]))))) continue;
-        const nm = pvGDeacc(amNorm(it.n)); let sc = 0;
-        if (it.c.some(c => amNorm(c[0]).replace(/\s+/g, '') === qn) || amNorm(it.id) === qn) sc += 200;
-        else if (it.c.some(c => amNorm(c[0]).startsWith(qn)) && qn.length >= 3) sc += 60;
+        let ok = true; // v345: ciclo semplice (prima .every/.some con funzioni per ognuno dei 70.000 prodotti)
+        for (let ix = 0; ix < alts.length && ok; ix++) { const a = alts[ix]; let hit = false; for (let j = 0; j < a.length; j++) if (kg.indexOf(a[j]) >= 0) { hit = true; break; } if (!hit && fuzzy && a.length === 1 && a[0].length >= 4 && /^[A-Z0-9]+$/.test(a[0])) hit = fz = pvGFzHit(kg, fzW[ix], a[0]); ok = hit; }
+        if (!ok) continue;
+        const nm = it._gn || (it._gn = pvGDeacc(amNorm(it.n))), gc = it._gc || (it._gc = it.c.map(c => amNorm(c[0]).replace(/\s+/g, ''))); let sc = 0;
+        if (gc.includes(qn) || (it._gi || (it._gi = amNorm(it.id))) === qn) sc += 200;
+        else if (qn.length >= 3 && gc.some(c => c.startsWith(qn))) sc += 60;
         if (nm.startsWith(w0)) sc += 30;
-        if (new RegExp('(^| )' + w0.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).test(nm)) sc += 10;
+        if (w0re.test(nm)) sc += 10;
         alts.forEach(a => { if (a.some(x => nm.includes(x))) sc += 12; });
         P.ph.forEach(x => { if (nm.includes(x)) sc += 25; });
-        if (amNorm(it.mod || '').includes(amNorm(raw))) sc += 25;
+        if (it.mod && (it._gm || (it._gm = amNorm(it.mod))).includes(rawN)) sc += 25;
         if (fz) sc -= 40;
         sc -= Math.min(20, nm.length / 8);
         const pubs = it.c.map(c => pvPub(it.id, c[0])).filter(v => v != null), pub = pubs.length ? Math.min(...pubs) : null, pubMax = pubs.length ? Math.max(...pubs) : null;
@@ -6831,7 +6842,7 @@
   const loadLib = src => new Promise((res, rej) => { if (document.querySelector(`script[data-lib="${src}"]`)) return res(); const s = document.createElement('script'); s.src = src; s.dataset.lib = src; s.onload = res; s.onerror = () => rej(new Error('Libreria PDF non caricata')); document.head.appendChild(s); });
   // v304: Preventivi › «Scatole inventario» (scatole.js): JRC, Payper e Linea libera, foglio A4 per la scatola.
   // Usa i cataloghi già caricati dei Preventivi (pvLoad) e le stesse categorie (PV_GROUPS)
-  document.addEventListener('click', async e => { if (!e.target.closest || !e.target.closest('#pv-box')) return; try { await loadLib('scatole.js?v=344'); window.CDC_BOX.open({ bcLoad: supBcLoad, onClose: () => { boxLive(false); if (idbPend) idbSave(true); if (boxRenderPend) { boxRenderPend = false; render(); } }, load: s => pvLoad(s), hex: pvHex, img: pvImg, groups: () => PV_GROUPS, sups: () => pvGSups().filter(k => k !== 'mag' && k !== 'srv').map(k => ({ k, n: PV_SUP[k].n, file: PV_SUP[k].file, logo: 'logo-' + k + '.svg' })), groupOf: pvGroupOf, cover: pvCover,
+  document.addEventListener('click', async e => { if (!e.target.closest || !e.target.closest('#pv-box')) return; try { await loadLib('scatole.js?v=345'); window.CDC_BOX.open({ bcLoad: supBcLoad, onClose: () => { boxLive(false); if (idbPend) idbSave(true); if (boxRenderPend) { boxRenderPend = false; render(); } }, load: s => pvLoad(s), hex: pvHex, img: pvImg, groups: () => PV_GROUPS, sups: () => pvGSups().filter(k => k !== 'mag' && k !== 'srv').map(k => ({ k, n: PV_SUP[k].n, file: PV_SUP[k].file, logo: 'logo-' + k + '.svg' })), groupOf: pvGroupOf, cover: pvCover,
       // v308: scatole nel database (Config «box:…»), visibili da tutti i profili; permesso = Preventivi
       cfg: () => db.config || {}, write: ops => write(ops), canWrite: () => (isOwnerU() || +((String(db.v || '').match(/cdc-5\.(\d+)/) || [])[1] || 0) >= 48) && !(me && me.ruolo === 'lettura') && secPerm('preventivi') === 'w', // v327: i dipendenti con Preventivi «Modifica» salvano nel gestionale da Code.gs cdc-5.48 («box:» in cfgSec)
       uid: (() => { const s0 = String((me && (me.email || me.dip)) || 'locale').toLowerCase(); let h = 5381; for (let i = 0; i < s0.length; i++) h = ((h << 5) + h + s0.charCodeAt(i)) >>> 0; return h.toString(36); })(),
@@ -11063,7 +11074,7 @@
     document.addEventListener('input', e => {
       const el = e.target;
       if (el.id === 'pv-rq' && pvR) { clearTimeout(pvGDeb); pvGDeb = setTimeout(() => { pvR.q = el.value; pvReplRes(); }, 180); return; }
-      if (el.id === 'pv-gq') { clearTimeout(pvGDeb); pvGDeb = setTimeout(() => { pvGQ = el.value; pvGSup = ''; pvGCat = ''; pvGLimit = 60; if (pvGQ.trim().length >= 3) pvGLoadAll(); pvGStatus(); pvGRes(); }, 200); return; }
+      if (el.id === 'pv-gq') { pvGTyped = Date.now(); clearTimeout(pvGDeb); pvGDeb = setTimeout(() => { pvGQ = el.value; pvGSup = ''; pvGCat = ''; pvGLimit = 60; if (pvGQ.trim().length >= 3) pvGLoadAll(); pvGStatus(); pvGRes(); }, 200); return; }
       if (el.id === 'pv-cliq') { pvCliQ = el.value; clearTimeout(pvDeb); pvDeb = setTimeout(() => { renderPv(); const i2 = $('#pv-cliq'); if (i2) { i2.focus(); i2.setSelectionRange(i2.value.length, i2.value.length); } }, 250); return; }
       if (el.id === 'pv-gsort') { pvGSort = el.value; pvGRes(); return; }
       if (el.id === 'pv-gmin' || el.id === 'pv-gmax') { clearTimeout(pvGDeb); const id = el.id; pvGDeb = setTimeout(() => { if (id === 'pv-gmin') pvGMin = el.value; else pvGMax = el.value; pvGLimit = 60; pvGRes(); const n = document.getElementById(id); if (n) { n.focus(); try { n.setSelectionRange(n.value.length, n.value.length); } catch {} } }, 450); return; }
