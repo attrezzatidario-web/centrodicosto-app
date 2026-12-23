@@ -1,4 +1,4 @@
-/* Inventario a carrelli (v343): prodotti JRC, Payper e Linea libera (a mano) → foglio A4 orizzontale da attaccare sulla scatola.
+/* Inventario a carrelli (v344): prodotti JRC, Payper e Linea libera (a mano) → foglio A4 orizzontale da attaccare sulla scatola.
    Catalogo diviso per categorie come nei Preventivi. Stato salvato sul dispositivo (localStorage «cdc_box»).
    Apertura: window.CDC_BOX.open(ctx) dal pulsante in Preventivi; ctx (facoltativo) = { load(sup), hex(nome colore), groups(), groupOf(classe), cover(articolo) } da app.js,
    così il catalogo già caricato nei Preventivi non si scarica di nuovo. */
@@ -290,6 +290,20 @@
     r.q = Math.max(0, Math.round(+r.q || 0)); if (!r.q) return;
     const ex = S.items.find(x => rowKey(x) === rowKey(r));
     if (ex) ex.q += r.q; else S.items.push(r);
+    curG = gKey(r);
+  }
+  /* v344: il prodotto su cui si sta lavorando (ultimo sparato/aggiunto, o quello aperto) è evidenziato nel carrello e portato in vista */
+  let curG = '';
+  function markCur(scroll) {
+    if (!root) return;
+    const box = root.querySelector('#bx-r .bx-rows'); if (!box) return;
+    const pre = det ? `${sup}|${det.id}|` : '';
+    let el = null; const L = [...box.querySelectorAll('.bx-g')], useDet = pre && L.some(g => (g.dataset.g || '').indexOf(pre) === 0);
+    L.forEach(g => { const k = g.dataset.g || ''; const on = useDet ? k.indexOf(pre) === 0 : k === curG; g.classList.toggle('cur', on); if (on && !el) el = g; });
+    if (el && scroll !== false) {
+      const a = el.getBoundingClientRect(), b = box.getBoundingClientRect();
+      if (a.top < b.top + 8 || a.bottom > b.bottom - 8) box.scrollTo({ top: box.scrollTop + (a.top - b.top) - Math.max(8, (b.height - a.height) / 3), behavior: 'smooth' });
+    }
   }
   const gKey = r => [r.f, r.id || '', norm(r.n), norm(r.c)].join('|') + (r.np ? '|' + r.np : '');
   function groups(items) {
@@ -297,7 +311,7 @@
     items.forEach((r, i) => { const k = gKey(r); if (!G.has(k)) G.set(k, { k, f: r.f, id: r.id, n: r.n, c: r.c, img: r.img, np: r.np, fn: r.fn, cf: r.cf, ci: r.ci, rows: [] }); G.get(k).rows.push({ ...r, _i: i }); });
     const out = [...G.values()];
     out.forEach(g => g.rows.sort((a, b) => szRank(a.s) - szRank(b.s) || String(a.s).localeCompare(String(b.s), 'it')));
-    return out.sort((a, b) => String(a.n).localeCompare(String(b.n), 'it', { numeric: true }) || String(a.c).localeCompare(String(b.c), 'it'));
+    return out; // v344: articoli nell'ordine in cui sono stati messi (sparati), non in ordine alfabetico
   }
   // v336: prodotti nuovi (Linea libera): fornitore scritto a mano e codici fornitore / interno
   const gSup = g => (g.np ? (g.fn || supN('libera')) : supN(g.f));
@@ -743,6 +757,24 @@
     .bx-pk{align-items:flex-end;padding:0}.bx-pkb{width:100%;max-height:88vh;border-radius:18px 18px 0 0;padding-bottom:env(safe-area-inset-bottom)}
     .bx-pkg{grid-template-columns:repeat(2,minmax(0,1fr))}
   }
+  /* v344: su computer e tablet la scheda del prodotto si apre accanto al carrello, che resta sempre visibile */
+  @media (min-width:761px){.bx-ov{right:420px;border-right:1px solid var(--line,#e7e7e3)}}
+  @media (min-width:761px) and (max-width:1180px){.bx-ov{right:372px}}
+  /* v344: tablet — ricerca larga (pulsanti pistola e «Solo codici» solo icona), avvisi sopra il catalogo e non sul carrello */
+  @media (min-width:761px){.bx-scanok,.bx-toast{left:calc((100% - 420px) / 2);max-width:calc(100% - 460px)}}
+  @media (min-width:761px) and (max-width:1180px){
+    .bx-scanok,.bx-toast{left:calc((100% - 372px) / 2);max-width:calc(100% - 400px)}
+    .bx-bmb,.bx-gunb{width:48px;padding:0;justify-content:center}.bx-bmb span,.bx-gunb span{display:none}
+    .bx-srow{gap:6px}
+  }
+  @media (min-width:761px) and (max-height:900px){
+    .bx .bx-rh{padding-top:10px;padding-bottom:10px}.bx .bx-nr .n{font-size:28px}
+    .bx .bx-tin input#bx-nmi{height:38px;font-size:14px}.bx .bx-kp{margin-top:8px}
+  }
+  /* v344: prodotto in lavorazione nel carrello */
+  .bx-g{transition:background .25s,box-shadow .25s}
+  .bx-g.cur{background:var(--accent-soft,#eaf0fa);box-shadow:inset 3px 0 0 var(--accent,#3362ab);border-radius:10px}
+  .bx-g.cur .bx-gh b{color:var(--accent,#3362ab)}
   /* v340: modalità solo codici a barre */
   .bx-bmb{flex:none;display:inline-flex;align-items:center;gap:7px;height:44px;padding:0 14px;border:1px solid var(--line,#e7e7e3);border-radius:10px;background:var(--surface,#fff);font:inherit;font-size:13px;font-weight:600;color:var(--ink-2,#3f3f46);white-space:nowrap;cursor:pointer}
   .bx-bmb.on{background:#111827;border-color:#111827;color:#fff}
@@ -940,7 +972,7 @@
       <div class="bx-mbar" id="bx-mbar">${mbarHtml()}</div>`;
     if (sup !== 'libera') list();
   }
-  const mbarHtml = () => S.cid ? `<div class="t"><b>Carrello ${S.n}${S.nm ? ' · ' + esc(S.nm) : ''}</b><span id="bx-mbt">${tot(S.items)} pezzi · ${groups(S.items).length} articoli</span></div><button type="button" class="bx-b gh bx-ib" data-bx="carts" aria-label="Carrelli">${ic('cart')}</button><button type="button" class="bx-b pri" data-bx="mob">${ic('box')}Apri carrello</button>`
+  const mbarHtml = () => S.cid ? `<div class="t"><b>Carrello ${S.n}${S.nm ? ' · ' + esc(S.nm) : ''}</b><span id="bx-mbt">${(() => { const g = curG && groups(S.items).find(x => x.k === curG); return g ? `${tot(S.items)} pz · ultimo: ${esc(g.n)}` : `${tot(S.items)} pezzi · ${groups(S.items).length} articoli`; })()}</span></div><button type="button" class="bx-b gh bx-ib" data-bx="carts" aria-label="Carrelli">${ic('cart')}</button><button type="button" class="bx-b pri" data-bx="mob">${ic('box')}Apri carrello</button>`
     : `<div class="t"><b>Nessun carrello</b><span id="bx-mbt">${cartsAll().length ? `${cartsAll().length} aperti su altri dispositivi` : 'Si crea da solo al primo articolo'}</span></div><button type="button" class="bx-b pri" data-bx="carts">${ic('cart')}Carrelli</button>`;
   const cartCountTxt = () => { const k = cartsAll().length; return k ? ` · ${k} ${k === 1 ? 'aperto' : 'aperti'}` : ''; };
   const sideCarts = () => view === 'carts' || !S.cid;
@@ -1260,6 +1292,7 @@
   function bmCart(it, c, sz, ev, kv) {
     const cat = cats[sup], row = { f: sup, id: it.id, n: it.n, c: colNm(cat, c), cc: c[0], img: imgOf(cat, c), s: sz, q: 0 };
     const key = rowKey(row), ex = S.items.find(x => rowKey(x) === key);
+    curG = gKey(row);
     if (!ev && !kv) { if (ex) { delete ex.e; delete ex.kf; if (!ex.q) S.items.splice(S.items.indexOf(ex), 1); } }
     else if (ex) { if (ev) ex.e = ev; else delete ex.e; if (kv) ex.kf = kv; else delete ex.kf; }
     else { if (ev) row.e = ev; if (kv) row.kf = kv; S.items.push(row); }
@@ -1333,10 +1366,12 @@
     if (det && Object.values(qty).some(v => v > 0)) addPending(true);
     const g = gun(), cc = col[0], row = { f: sup, id: it.id, n: it.n, c: colNm(cat, col), cc, img: imgOf(cat, col), s: sz, q: g.q }, key = rowKey(row);
     const ex = S.items.find(x => rowKey(x) === key), inp = ex && root.querySelector(`[data-bxri="${CSS.escape(key)}"]`);
+    curG = gKey(row);
     // v331: riga già nella scatola → cambiano solo i numeri (niente ridisegno dell'elenco), e la riga si illumina
     if (ex && inp) { setRowQ(key, ex.q + g.q); const rr = inp.closest('.bx-szc') || inp; rr.classList.remove('hit'); void rr.offsetWidth; rr.classList.add('hit'); try { rr.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (e) { /* niente */ } }
     else { addRow(row); save(); reSide(); }
     if (det && det.id === it.id) { const cs = root.querySelector('#bx-cols'); if (cs) cs.innerHTML = colsHtml(); }
+    markCur();
     const inB = S.items.reduce((a, r) => a + (r.f === sup && r.id === it.id && r.cc === cc && r.s === sz ? r.q : 0), 0);
     try { navigator.vibrate && navigator.vibrate(15); } catch (e) { /* niente */ }
     const msg = `+${g.q} · ${it.n} · ${colNm(cat, col)}${sz === 'Pz' ? '' : ' · ' + sz} — nel carrello: ${inB}`;
@@ -1444,7 +1479,7 @@
     if (unkFresh() || bm()) bcOpen = true;
     if (!BCM) loadBc().then(() => { if (det === it) reBc(); }).catch(() => {});
     const ov = document.createElement('div'); ov.className = 'bx-ov'; ov.id = 'bx-ov'; root.appendChild(ov);
-    drawDet();
+    drawDet(); markCur();
   }
   function closeDet(force) {
     const n = det ? Object.values(qty).reduce((a, v) => a + (v || 0), 0) : 0;
@@ -1453,6 +1488,7 @@
       return;
     }
     det = null; qty = {}; const o = root && root.querySelector('#bx-ov'); if (o) o.remove();
+    markCur(false);
   }
   function sizesOf(it, c) { const sz = it.sz && it.sz.length ? it.sz : ['TU']; const idx = c[3] && c[3].length ? c[3] : sz.map((_, i) => i); return idx.map(i => sz[i]).filter(Boolean); }
   const selN = () => Object.values(qty).reduce((a, v) => a + v, 0);
@@ -2031,6 +2067,7 @@
     if (!root) return;
     const r = root.querySelector('#bx-r'); if (r) { const sc = r.querySelector('.bx-rows'), top = sc ? sc.scrollTop : 0; r.innerHTML = sideHtml(); const s2 = r.querySelector('.bx-rows'); if (s2) s2.scrollTop = top; }
     const m = root.querySelector('#bx-mbar'); if (m) m.innerHTML = mbarHtml();
+    markCur();
     const fb = root.querySelector('#bx-fsub'); if (fb) fb.textContent = `Aggiungi ${alC()}`;
     const a = root.querySelector('[data-bx="add"]'); if (a) a.lastChild.textContent = `Aggiungi ${alC()}`;
     pnLabels(); pnBadges();
