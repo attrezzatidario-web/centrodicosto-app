@@ -1,4 +1,4 @@
-/* Inventario a carrelli (v341): prodotti JRC, Payper e Linea libera (a mano) → foglio A4 orizzontale da attaccare sulla scatola.
+/* Inventario a carrelli (v343): prodotti JRC, Payper e Linea libera (a mano) → foglio A4 orizzontale da attaccare sulla scatola.
    Catalogo diviso per categorie come nei Preventivi. Stato salvato sul dispositivo (localStorage «cdc_box»).
    Apertura: window.CDC_BOX.open(ctx) dal pulsante in Preventivi; ctx (facoltativo) = { load(sup), hex(nome colore), groups(), groupOf(classe), cover(articolo) } da app.js,
    così il catalogo già caricato nei Preventivi non si scarica di nuovo. */
@@ -1920,7 +1920,21 @@
     toast(`Foglio del carrello ${bName(box)} aperto: stampalo da lì`);
     if (after) after();
   }
+  /* v343: sul foglio (e nel PDF) ogni riga ha il suo codice a barre: messo a mano, del listino del fornitore o del prodotto salvato */
+  function withCodes(box) {
+    const items = (box.items || []).map(r => {
+      if (r.e) return r;
+      let e = '';
+      if (r.np) { const p = npGet(r.np); e = (p && p.e) || ''; }
+      else { const x = xOf(r.f, r.id, r.cc, r.s); e = (x && x.e) || (r.cc ? revOf(r.f, r.id, r.cc, r.s)[0] || '' : ''); }
+      return e ? Object.assign({}, r, { e }) : r;
+    });
+    return Object.assign({}, box, { items });
+  }
   function printBox(box, after) {
+    // codici dei listini non ancora pronti (primi secondi dopo l'apertura): su computer si aspettano, poi si stampa
+    if (!WEBKIT && BCM && !REVR && !printBox.w) { const p = revBuild(); if (p) { printBox.w = 1; p.then(() => { printBox.w = 0; printBox(box, after); }, () => { printBox.w = 0; printHtml(withCodes(box), after); }); return; } }
+    box = withCodes(box);
     if (WEBKIT) {
       if (window.jspdf && window.jspdf.jsPDF) { try { pdfOut(box, after); } catch (e) { printHtml(box, after); } return; }
       // libreria non ancora pronta: la finestra si apre subito (dal tocco), il PDF arriva appena pronto
