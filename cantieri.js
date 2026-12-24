@@ -288,9 +288,10 @@
   function save() {
     clearTimeout(S.tm); const p = S.p; if (!p || !S.dirty || !canW()) return;
     if (!p.cli.nome && !p.cant.ind && !p.amb.length && !p.voci.length && !p.foto.length && !(p.piante || []).length) { S.dirty = false; return; }
-    p.agg = today(); const json = JSON.stringify(p);
-    if (json.length > 46000) C.toast('Questa pratica è molto grande: duplicala in due pratiche o riduci le foto/voci prima di aggiungere altro');
-    S.dirty = false; C.write([{ action: 'upsert', sheet: 'Config', row: { chiave: keyOf(p.id), valore: json } }]); setSv('ok');
+    p.agg = today(); let json = JSON.stringify(p); const cur = C.cfg(keyOf(p.id)), raw = json;
+    // v347: se intanto un altro dispositivo ha cambiato la stessa pratica, le due modifiche si uniscono (S.base = la versione da cui parte questa schermata)
+    if (cur && S.base && S.base[0] === p.id && C.merge && JSON.stringify(cur) !== S.base[1]) try { json = JSON.stringify(C.merge(JSON.parse(S.base[1]), JSON.parse(json), cur)); } catch {}
+    S.base = [p.id, raw]; S.dirty = false; C.write([{ action: 'upsert', sheet: 'Config', row: { chiave: keyOf(p.id), valore: json } }]); setSv('ok');
     clearTimeout(S.tv); S.tv = setTimeout(() => { const e = $('#cn-sv'); if (e && !S.dirty) e.className = 'cn-sv', e.innerHTML = ''; }, 2200);
   }
   addEventListener('pagehide', () => { try { save(); } catch {} });
@@ -349,7 +350,7 @@
   const tabFor = st => ({ sopralluogo: 'rilievo', preventivo: 'computo', inviato: 'prev', accettato: 'prev', lavori: 'lavori', chiuso: 'lavori', perso: 'prev' }[st] || 'dati');
   function openP(id) {
     save(); const ex = id ? getP(id) : null;
-    S.p = ex || newP(); S.id = S.p.id; S.v = 'p'; S.tab = ex ? tabFor(ex.stato) : 'dati'; S.dirty = false; S.mod = null;
+    S.p = ex || newP(); S.id = S.p.id; S.v = 'p'; S.tab = ex ? tabFor(ex.stato) : 'dati'; S.dirty = false; S.mod = null; S.base = ex ? [ex.id, JSON.stringify(ex)] : null;
     paintEditor(); window.scrollTo({ top: 0 });
   }
   function delPratica(id) {
@@ -929,5 +930,12 @@
     if ($('#cn-r') && document.activeElement && document.activeElement.id === 'cn-q') return;
     S.v = 'home'; paintHome();
   }
-  window.CDC_CN = { render, calc, misure, L0 };
+  // v347: novità da un altro dispositivo: la pratica aperta si aggiorna, se non si sta scrivendo o disegnando
+  function sync() {
+    if (S.v !== 'p' || !S.p || S.dirty || !$('#cn-r') || document.querySelector('.cn-mo, .cad')) return;
+    const a = document.activeElement; if (a && root.contains(a) && a.matches('input, textarea, select')) return;
+    const p = getP(S.id); if (!p) return; const j = JSON.stringify(p); if (S.base && S.base[1] === j) return;
+    S.p = p; S.base = [p.id, j]; paintEditor();
+  }
+  window.CDC_CN = { render, calc, misure, L0, sync };
 })();

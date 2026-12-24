@@ -4628,3 +4628,13 @@ mark { background: color-mix(in srgb, #f5b301 40%, transparent); color: inherit;
 /* v319: riga versione (attrezzi, es. Fischer) aperta da un codice a barre */
 .pv-tq.pv-hit { animation: pvhit .8s ease-out 2; border-radius: 10px; }
 .pv-tq.pv-hit .pv-qi { border-color: var(--accent); font-weight: 700; color: var(--accent); }
+/* v347: avvisi che restano finché non si chiudono (una modifica non salvata, un numero cambiato) */
+.avv-w { position: fixed; left: 50%; top: calc(14px + env(safe-area-inset-top)); transform: translateX(-50%); z-index: 70; display: flex; flex-direction: column; gap: 8px; width: min(520px, calc(100% - 24px)); }
+.avv { display: flex; align-items: flex-start; gap: 11px; background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-left: 4px solid #d97a00; border-radius: 14px; padding: 12px 13px; box-shadow: 0 14px 40px rgba(0,0,0,.2); animation: avvin .3s ease-out both; }
+.avv > svg { width: 21px; height: 21px; flex: none; fill: none; stroke: #d97a00; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; margin-top: 1px; }
+.avv > div { flex: 1; min-width: 0; }
+.avv b { display: block; font-size: 14.5px; line-height: 1.35; }
+.avv p { margin: 3px 0 0; font-size: 13px; line-height: 1.45; color: var(--ink-2); }
+.avv .btn { flex: none; align-self: center; }
+@keyframes avvin { from { opacity: 0; transform: translateY(-10px); } }
+@media (max-width: 520px) { .avv { flex-wrap: wrap; } .avv .btn { width: 100%; } }

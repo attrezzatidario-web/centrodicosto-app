@@ -72,9 +72,17 @@
   if (!db.gasolio) db.gasolio = [];
   if (!db.fatture) db.fatture = [];
   let queue = LS.get('cdc_queue', []);
+  // v347: una coda troppo grande per localStorage (import di migliaia di righe) sta in IndexedDB: qui resta solo il segno «idb»
+  let qBig = queue === 'idb', qLoad = qBig; if (!Array.isArray(queue)) queue = []; // qLoad: la coda in IndexedDB è ancora da leggere (lo fa start)
+  const qKey = () => 'queue|' + dbKey();
+  function saveQ() {
+    try { localStorage.setItem('cdc_queue', JSON.stringify(queue)); if (qBig) { qBig = false; IDB.set(qKey(), []).catch(() => {}); } }
+    catch { qBig = true; try { localStorage.setItem('cdc_queue', '"idb"'); } catch {} IDB.set(qKey(), queue).catch(() => {}); }
+    if (queue.length && me) LS.set('cdc_qof', dbKey()); // di chi sono le modifiche in attesa
+  }
   let syncing = false, online = navigator.onLine;
   const isLocal = () => url === 'local' || DEMO;
-  const save = () => { prodIdx = null; dbChanged(); if (DEMO) return; LS.set('cdc_queue', queue); clearTimeout(idbT); idbT = setTimeout(idbSave, 1200); };
+  const save = () => { prodIdx = null; dbChanged(); if (DEMO) return; saveQ(); clearTimeout(idbT); idbT = setTimeout(idbSave, 1200); };
   addEventListener('pagehide', () => { if (idbT || idbPend) idbSave(true); });
   document.addEventListener('visibilitychange', () => { if (document.hidden && (idbT || idbPend)) idbSave(true); });
 
@@ -149,6 +157,7 @@
   const artKey = r => String(r.codice || '').trim() ? 'c:' + String(r.codice).trim() : 'd:' + String(r.descrizione || '').trim().toUpperCase().replace(/\s+/g, ' ');
 
   function toast(msg) {
+    if (Date.now() - (toast.no || 0) < 400) return; // v347: appena rifiutata una modifica, «Salvato» non copre il messaggio
     const t = $('#toast');
     t.innerHTML = `<svg viewBox="0 0 24 24" class="t-ic"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 10"/></svg><span>${esc(msg)}</span>`;
     t.hidden = false; t.classList.remove('out'); void t.offsetWidth; t.classList.add('in');
@@ -224,13 +233,21 @@
     });
     if (del.size) db.movimenti = db.movimenti.filter(r => !del.has(String(r.id)));
   }
-  function write(ops) {
-    if (me && me.ruolo === 'lettura') { toast('Il tuo account è in sola lettura: le modifiche non vengono salvate'); return; }
-    if (isDip()) { const no = ops.filter(o => secPerm(opSec(o)) !== 'w'); if (no.length) { ops = ops.filter(o => !no.includes(o)); toast(ops.length ? 'Alcune modifiche non sono permesse dal tuo accesso e non sono state salvate' : 'Il tuo accesso non permette di modificare questi dati'); if (!ops.length) return; } }
+  // quiet: 1 = non ridisegna la pagina (mentre si scrive nel preventivo) · 2 = operazione in sottofondo, neanche messaggi. Restituisce false se non è stato salvato (tutto o in parte)
+  function write(ops, quiet) {
+    const no0 = t => { if (quiet !== 2) { toast(t); toast.no = Date.now(); } return false; }; // toast.no: il «Salvato» che segue non copre il rifiuto
+    let ok = true;
+    if (me && me.ruolo === 'lettura') return no0('Il tuo account è in sola lettura: le modifiche non vengono salvate');
+    if (isDip()) { const no = ops.filter(o => secPerm(opSec(o)) !== 'w'); if (no.length) { ops = ops.filter(o => !no.includes(o)); ok = no0(ops.length ? 'Alcune modifiche non sono permesse dal tuo accesso e non sono state salvate' : 'Il tuo accesso non permette di modificare questi dati'); if (!ops.length) return false; } }
+    // v347: niente scritture su un valore lungo ancora incompleto, né righe che Google rifiuterebbe (bloccherebbero la coda)
+    if (cfgBad.size && ops.some(o => o.sheet === 'Config' && (cfgBad.get(o.action === 'delete' ? o.id : o.row.chiave) || 9) < 4)) return no0('Sto ancora caricando questi dati: riprova tra qualche secondo');
+    if (ops.some(o => o.sheet !== 'Config' && o.row && Object.values(o.row).some(v => typeof v === 'string' && v.length > 49500))) { avviso('Documento troppo lungo: non è stato salvato', 'Ha troppe righe per il Foglio Google. Dividilo in due documenti e salvali uno alla volta.'); toast.no = Date.now(); return false; }
+    if (!isLocal()) { sheetRebase(ops); markNew(ops); }
     applyMany(ops);
     if (!isLocal()) queue.push(...ops);
     // v330: con le Scatole inventario aperte la pagina sotto non si ridisegna a ogni salvataggio (era lento e rubava il cursore alla pistola): si aggiorna alla chiusura
-    save(); if (document.querySelector('.bx')) boxRenderPend = true; else render(); flush();
+    save(); if (!quiet) { if (document.querySelector('.bx')) boxRenderPend = true; else render(); }
+    flush(); return ok;
   }
   let boxRenderPend = false;
   const setConfig =(chiave, value) => write([{ action: 'upsert', sheet: 'Config', row: { chiave, valore: JSON.stringify(value) } }]);
@@ -241,8 +258,13 @@
   const AUTH_ACT = ['login', 'register', 'forgot', 'resetPw', 'ping'];
   async function post(action, extra) {
     if (DEMO && !AUTH_ACT.includes(action) && action !== 'logout') throw new Error('Nella versione demo questa funzione non è attiva: i dati non vengono salvati');
-    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action, token: tok, ...extra }), credentials: 'omit', referrerPolicy: 'no-referrer' });
-    const j = await r.json();
+    // v347: una richiesta rimasta appesa (rete che cambia) si interrompe, così i salvataggi dopo non restano fermi
+    const ac = new AbortController(), lim = setTimeout(() => ac.abort(), action === 'all' ? 180000 : 380000);
+    let j;
+    try {
+      const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action, token: tok, ...extra }), credentials: 'omit', referrerPolicy: 'no-referrer', signal: ac.signal });
+      j = await r.json();
+    } finally { clearTimeout(lim); }
     if (!j.ok && j.auth) { lockApp(j.error); throw new AuthError(j.error); }
     if (!j.ok) throw new Error(errIt(j.error || 'Errore'));
     return j;
@@ -442,16 +464,24 @@
   }
   function setSession(u, t) {
     const same = me && me.email === u.email && me.ws === u.ws && !me.demo && !u.demo;
-    if (!same) { queue = []; LS.set('cdc_queue', []); try { localStorage.removeItem('cdc_data'); } catch {} db = { movimenti: [], config: {}, ai: false, gls: [], gasolio: [], pdf: [], fatture: [] }; dbChanged(); }
+    // v347: se la sessione è scaduta e rientra la stessa persona nello stesso gestionale, le modifiche non ancora inviate restano (prima si perdevano)
+    if (!same) {
+      const mie = !u.demo && LS.get('cdc_qof', '') === `data|${u.email || ''}|${u.ws || ''}`, q = mie ? LS.get('cdc_queue', []) : [];
+      if (Array.isArray(q)) queue = q;
+      if (!mie && !u.demo) { qBig = qLoad = false; LS.set('cdc_queue', []); }
+      try { localStorage.removeItem('cdc_data'); } catch {}
+      db = { movimenti: [], config: {}, ai: false, gls: [], gasolio: [], pdf: [], fatture: [] }; dbChanged();
+    }
     tok = t; LS.set('cdc_tok', tok);
     me = null; DEMO = !!u.demo; applyMe(u);
   }
   function lockApp(msg) {
-    tok = ''; LS.set('cdc_tok', '');
+    tok = ''; LS.set('cdc_tok', ''); const qk = qKey();
     me = null; DEMO = false; try { localStorage.removeItem('cdc_me'); } catch {}
     db = { movimenti: [], config: {}, ai: false, gls: [], gasolio: [], pdf: [], fatture: [] }; dbChanged();
     try { localStorage.removeItem('cdc_data'); } catch {}
-    clearTimeout(idbT); idbT = null; IDB.clear().catch(() => {}); try { localStorage.removeItem('cdc_snap'); } catch {} // uscendo, la copia dei dati sparisce dal dispositivo
+    clearTimeout(idbT); idbT = null; try { localStorage.removeItem('cdc_snap'); } catch {} // uscendo, la copia dei dati sparisce dal dispositivo (non le modifiche ancora da inviare)
+    if (!qLoad) IDB.clear().then(() => { if (qBig && queue.length) return IDB.set(qk, queue); }).catch(() => {});
     document.body.classList.remove('is-admin', 'is-demo', 'is-ro'); const bar = $('#demo-bar'); if (bar) bar.remove();
     showLogin(msg);
   }
@@ -461,7 +491,7 @@
     const wasDemo = DEMO; DEMO = false;
     if (wasDemo) try { localStorage.removeItem('cdc_demo_set'); } catch {}
     if (!wasDemo) try { await api('logout'); } catch {}
-    queue = []; LS.set('cdc_queue', []); lockApp(); authPane('login'); toast(wasDemo ? 'Sei uscito dalla demo' : 'Uscito');
+    queue = []; if (!wasDemo) { qBig = qLoad = false; LS.set('cdc_queue', []); } lockApp(); authPane('login'); toast(wasDemo ? 'Sei uscito dalla demo' : 'Uscito');
   }
   // ---------- schermata di accesso / registrazione / password dimenticata ----------
   const AUTH_TXT = { login: ['Accedi', 'Entra con la tua email e la tua password.'], reg: ['Crea il tuo account', 'Registrati con il codice del gestionale della tua azienda.'], forgot: ['Password dimenticata', 'Ti mandiamo via email un codice per sceglierne una nuova.'] };
@@ -610,46 +640,270 @@
     const nav = $('[data-st-go="st-ai"]'); if (nav) nav.hidden = !me.admin;
     const bk = $('#s-bk'); if (bk) { const c = bk.closest('.card') || bk; c.hidden = !me.admin || DEMO; }
   }
-  async function flush() {
-    if (isLocal() || syncing || !queue.length || !url) return setSync();
-    syncing = true; setSync();
-    const batch = queue.slice();
+  /* ================= v347: salvataggi che non si bloccano e non si sovrascrivono =================
+     1) Google Sheets accetta al massimo 50.000 caratteri per cella: i valori più lunghi della Config (prezzi d'acquisto, clienti dei preventivi…)
+        partono divisi in pezzi «chiave~~1, ~~2…» e si ricompongono alla lettura (db.cfgp = pezzi noti). Prima un valore troppo lungo fermava TUTTI i salvataggi.
+     2) Un'operazione che Google rifiuta viene isolata e segnalata: le altre partono lo stesso.
+     3) Prima di inviare una modifica alla Config si leggono le novità: se un altro dispositivo ha cambiato la stessa voce, le due modifiche si uniscono
+        (db.cfgs = ultimo testo noto del server per ogni chiave; op.nw = documento nuovo).
+     4) Se due dispositivi creano un documento con lo stesso numero, quello che arriva dopo prende il numero successivo e lo dice. */
+  const CELL_MAX = 45000, PART = /~~\d+$/, NOSH = /^(img|box|bcx):/; // NOSH: foto e carrelli dell'inventario, ogni dispositivo scrive solo i suoi
+  const partKey = (k, i) => `${/^(pvClienti|persList|servizi)$/.test(k) ? 'pvList~' : ''}${k}~~${i}`; // il prefisso tiene i pezzi nella stessa sezione di permessi (cfgSec di Code.gs)
+  const cfgBad = new Map(); // valori lunghi arrivati incompleti (quante volte): non si modificano finché non sono riletti
+  const opKey = op => op.action === 'delete' ? op.id : op.sheet === 'Config' ? op.row.chiave : op.row.id;
+  const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
+  const canon = v => Array.isArray(v) ? '[' + v.map(canon).join(',') + ']' : isObj(v) ? '{' + Object.keys(v).sort().map(k => JSON.stringify(k) + ':' + canon(v[k])).join(',') + '}' : JSON.stringify(v === undefined ? null : v);
+  // unisce due modifiche allo stesso valore: b = com'era, m = la mia, s = quella dell'altro dispositivo (se toccano lo stesso campo vince la mia; con sv vince l'altra)
+  function merge3(b, m, s, sv) {
+    const cb = canon(b), cm = canon(m), cs = canon(s);
+    if (cm === cb || cm === cs) return s; if (cs === cb) return m;
+    if (isObj(m) && isObj(s)) {
+      const B = isObj(b) ? b : {}, o = { ...s };
+      new Set([...Object.keys(B), ...Object.keys(m)]).forEach(k => {
+        if (!(k in m)) { if (!(sv && k in s && canon(s[k]) !== canon(B[k]))) delete o[k]; return; }
+        if (k in B && canon(m[k]) === canon(B[k])) return;
+        o[k] = k in s ? merge3(B[k], m[k], s[k], sv) : m[k];
+      });
+      return o;
+    }
+    if (Array.isArray(m) && Array.isArray(s)) {
+      const B = Array.isArray(b) ? b : [], all = [...B, ...m, ...s];
+      if (all.every(x => isObj(x) && x.id != null)) { // elenchi con id (clienti, servizi…): si uniscono voce per voce
+        const by = L => new Map(L.map(x => [String(x.id), x])), mb = by(B), mm = by(m), ms = by(s), out = [];
+        s.forEach(x => { const i = String(x.id), xb = mb.get(i), xm = mm.get(i); if (xm) out.push(merge3(xb || {}, xm, x, sv)); else if (!xb) out.push(x); });
+        m.forEach(x => { const i = String(x.id), xb = mb.get(i); if (!ms.has(i) && !(xb && canon(xb) === canon(x))) out.push(x); });
+        return out;
+      }
+      if (B.length === m.length && m.length === s.length && m.every(isObj)) return m.map((x, i) => merge3(B[i], x, s[i], sv));
+      // uno dei due ha solo cambiato delle righe (senza aggiungerne o toglierne): si riportano al loro posto nell'elenco dell'altro
+      const riporta = (da, su, agg) => { const r = [...su], rc = r.map(canon); B.forEach((x, i) => { const c = canon(x), n = canon(da[i]); if (c === n) return; const p = rc.indexOf(c); if (p >= 0) { r[p] = da[i]; rc[p] = n; } else if (agg && !rc.includes(n)) { r.push(da[i]); rc.push(n); } }); return r; };
+      if (B.length && B.length === m.length) return riporta(m, s, true);
+      if (B.length && B.length === s.length) return riporta(s, m);
+      const minus = (L, N) => { const M = new Map(); N.forEach(x => { const c = canon(x); M.set(c, (M.get(c) || 0) + 1); }); return L.filter(x => { const c = canon(x), n = M.get(c) || 0; if (n) M.set(c, n - 1); return !n; }); };
+      const via = minus(B, m), piu = minus(m, B);
+      if (!via.length && !piu.length) return m; // stesso contenuto in un altro ordine
+      const r = minus(s, via); return [...r, ...minus(piu, r)];
+    }
+    return sv ? s : m;
+  }
+  // con una finestra aperta: com'erano le voci di Config cambiate intanto da un altro dispositivo (la finestra lavora ancora su quelle)
+  const shBase = new Map();
+  function sheetRebase(ops) {
+    if (shBase.size) ops.forEach(op => {
+      const k = op.sheet === 'Config' && op.action === 'upsert' && op.row.chiave; if (!k || !shBase.has(k)) return;
+      try { const m = op.row.valore, s = (db.config || {})[k]; if (s !== undefined) op.row = { ...op.row, valore: JSON.stringify(merge3(JSON.parse(shBase.get(k)), JSON.parse(m), s)) }; shBase.set(k, m); } catch {}
+    });
+  }
+  // toglie i pezzi «~~n» dalla Config in arrivo e ricompone i valori lunghi; se ne manca uno (il server stava scrivendo) tiene il valore di prima
+  function cfgJoin(C, P) {
+    const H = [], old = db.config || {}; let miss = 0;
+    Object.keys(C).forEach(k => { if (PART.test(k)) { P[k] = C[k]; delete C[k]; } else if (isObj(C[k]) && C[k]['~n']) H.push(k); else cfgBad.delete(k); });
+    H.forEach(k => {
+      const h = C[k], T = []; for (let i = 1; i <= h['~n']; i++) { const x = P[partKey(k, i)]; if (!isObj(x) || x.v !== h['~v']) break; T.push(x.p); }
+      if (T.length === h['~n']) try { C[k] = JSON.parse(T.join('')); cfgBad.delete(k); return; } catch {}
+      const q = (cfgBad.get(k) || 0) + 1; cfgBad.set(k, q); if (q < 4) miss++; // dopo 3 letture il pezzo manca davvero (tolto a mano dal foglio): si può riscrivere
+      if (old[k] !== undefined) C[k] = old[k]; else delete C[k];
+    });
+    return miss;
+  }
+  // operazioni come le vuole lo script: solo l'ultima per ogni riga, valori lunghi divisi in pezzi
+  function squeeze(Q) { const M = new Map(); Q.forEach((op, i) => M.set(op.sheet + '|' + opKey(op), i)); return Q.filter((op, i) => M.get(op.sheet + '|' + opKey(op)) === i); }
+  function wire(ops) {
+    const P = db.cfgp || (db.cfgp = {}), O = [], up = (chiave, v) => O.push({ action: 'upsert', sheet: 'Config', row: { chiave, valore: JSON.stringify(v) } });
+    ops.forEach(op => {
+      O.push(op.action === 'delete' ? { action: 'delete', sheet: op.sheet, id: op.id } : { action: op.action, sheet: op.sheet, row: op.row });
+      if (op.sheet !== 'Config') return;
+      const k = opKey(op), s = op.action === 'delete' ? '' : String(op.row.valore); let n = 0;
+      if (s.length > CELL_MAX) {
+        O.pop(); const v = Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+        for (let i = 0; i < s.length;) { let l = 40000; while (JSON.stringify({ v, p: s.slice(i, i + l) }).length > CELL_MAX) l = Math.floor(l * .8); up(partKey(k, ++n), { v, p: s.slice(i, i + l) }); i += l; }
+        up(k, { '~n': n, '~v': v });
+      }
+      while (P[partKey(k, ++n)]) O.push({ action: 'delete', sheet: 'Config', id: partKey(k, n) }); // pezzi rimasti da prima
+    });
+    return O;
+  }
+  function noteSent(sent, O) {
+    const P = db.cfgp || (db.cfgp = {});
+    O.forEach(o => { const k = opKey(o); if (o.sheet !== 'Config' || !PART.test(k)) return; if (o.action === 'delete') delete P[k]; else P[k] = JSON.parse(o.row.valore); });
+    if (db.cfgs) sent.forEach(op => { const k = opKey(op); if (op.sheet !== 'Config' || NOSH.test(k)) return; if (op.action === 'delete') delete db.cfgs[k]; else db.cfgs[k] = String(op.row.valore); });
+  }
+  // le modifiche ancora da inviare si uniscono a quelle appena arrivate dal server sulla stessa chiave
+  function rebase(C) {
+    if (!db.cfgs) return; const seen = new Set();
+    for (let i = queue.length - 1; i >= 0; i--) {
+      const op = queue[i], k = opKey(op); if (op.sheet !== 'Config' || seen.has(k)) continue; seen.add(k);
+      if (op.action !== 'upsert' || !(k in C) || NOSH.test(k) || JSON.stringify(C[k]) === db.cfgs[k]) continue;
+      try {
+        const M = JSON.parse(op.row.valore), b0 = db.cfgs[k], B = b0 !== undefined ? JSON.parse(b0) : Array.isArray(M) ? [] : isObj(M) ? {} : undefined;
+        op.row = { ...op.row, valore: JSON.stringify(merge3(B, M, C[k])) };
+      } catch {}
+    }
+  }
+  // dopo l'invio: se nello stesso istante anche un altro dispositivo ha scritto la stessa voce e la mia modifica è sparita, si rimette
+  const inviati = new Map(), ripresi = new Map(), nuovi = new Map(); let vfT = 0; // chiave → { b: com'era prima, m: cosa ho inviato, t } · documento nuovo → quando è partito
+  function verifica(C) {
+    const now = Date.now(); let n = 0;
+    inviati.forEach((x, k) => {
+      if (now - x.t > 60000) { inviati.delete(k); return; } if (!(k in C)) return;
+      inviati.delete(k); const rp = (ripresi.get(k) || []).filter(t => now - t < 60000); if (cfgBad.has(k) || JSON.stringify(C[k]) === x.m || rp.length > 3) return; // al massimo 4 volte al minuto
+      try {
+        const M = JSON.parse(x.m), B = x.b !== undefined ? JSON.parse(x.b) : Array.isArray(M) ? [] : isObj(M) ? {} : undefined, R = merge3(B, M, C[k], true);
+        if (canon(R) === canon(C[k])) return; // c'è già tutto
+        ripresi.set(k, [...rp, now]); n++;
+        if (queue.some(o => o.sheet === 'Config' && opKey(o) === k)) { if (x.b === undefined) delete db.cfgs[k]; else db.cfgs[k] = x.b; } // c'è un'altra modifica in attesa: la unisce rebase, partendo da com'era prima
+        else { queue.push({ action: 'upsert', sheet: 'Config', row: { chiave: k, valore: JSON.stringify(R) } }); db.cfgs[k] = JSON.stringify(C[k]); }
+      } catch {}
+    });
+    return n;
+  }
+  function segna(sent) { // chiamata appena il server ha accettato l'invio, prima di noteSent
+    const t = Date.now();
+    sent.forEach(op => { const k = opKey(op); if (op.sheet === 'Config' && op.action === 'upsert' && !NOSH.test(k)) inviati.set(k, { b: inviati.has(k) ? inviati.get(k).b : (db.cfgs || {})[k], m: String(op.row.valore), t }); if (op.nw && !op.nd) nuovi.set(numKey(op), t); });
+    if (inviati.size || nuovi.size) { clearTimeout(vfT); vfT = setTimeout(() => { if (tok && !isLocal()) pull(); }, 6000); }
+  }
+  // numeri dei documenti: chi arriva secondo prende il numero dopo
+  const NUM_SH = { DDT: 'ddt', Vendite: 'vendite' };
+  const numKey = op => op.action !== 'upsert' ? '' : NUM_SH[op.sheet] ? op.sheet + '|' + op.row.id : op.sheet === 'Config' && /^(pv|xi|cnt):/.test(op.row.chiave) ? op.row.chiave : '';
+  function markNew(ops) {
+    ops.forEach(op => {
+      const k = numKey(op); if (!k) return; const sh = NUM_SH[op.sheet], L = sh ? db[sh] || [] : [];
+      if ((sh ? L.some(r => String(r.id) === String(op.row.id)) : (db.config || {})[k] !== undefined) && !queue.some(o => o.nw && numKey(o) === k)) return;
+      op.nw = 1; if (L.some(r => String(r.id) !== String(op.row.id) && String(r.anno) === String(op.row.anno) && String(r.numero) === String(op.row.numero))) op.nd = 1; // numero doppio voluto: l'ha confermato
+    });
+  }
+  // i miei documenti nuovi (ancora da inviare o inviati da meno di un minuto) che hanno lo stesso numero di un documento appena arrivato da un altro dispositivo
+  function renum() {
+    const now = Date.now(); nuovi.forEach((t, k) => { if (now - t > 60000) nuovi.delete(k); });
+    const att = new Set(queue.filter(o => o.nw).map(numKey)), keep = new Set(queue.filter(o => o.nd).map(numKey)), mine = new Set([...att, ...nuovi.keys()]);
+    mine.forEach(k => {
+      if (!k || keep.has(k)) return; const [, S, sid] = k.match(/^(DDT|Vendite)\|(.*)$/) || [], ops = []; let da = '', a = '', che = '', id = '';
+      // il mio è ancora da inviare: cambia numero. È già partito: lo cambia solo chi l'ha creato dopo (gli id crescono col tempo)
+      const doppio = L => L.some(x => att.has(k) || String(id) > x);
+      if (S) {
+        const L = db[NUM_SH[S]] || [], r = L.find(x => String(x.id) === sid), an = r && String(r.anno); if (!r) return; id = sid;
+        if (!doppio(L.filter(x => String(x.id) !== id && String(x.anno) === an && String(x.numero) === String(r.numero) && !mine.has(S + '|' + x.id)).map(x => String(x.id)))) return;
+        const nu = String(nextNum(L, an)); da = `${r.numero}/${an}`; a = `${nu}/${an}`; che = S === 'DDT' ? 'Il DDT n.' : 'La fattura n.'; ops.push({ action: 'upsert', sheet: S, row: { ...r, numero: nu }, nw: 1 });
+      } else {
+        const d = cfg(k), pre = k.split(':')[0]; if (!isObj(d)) return; id = String(d.id); let nu, P;
+        const altri = f => Object.keys(db.config).filter(z => z.startsWith(pre + ':') && z !== k && !mine.has(z)).map(cfg).filter(x => isObj(x) && f(x)).map(x => String(x.id));
+        if (pre === 'pv') { if (!doppio(altri(x => x.num === d.num))) return; nu = pvNextNum(); da = d.num; a = nu; che = 'Il preventivo'; }
+        else if (pre === 'xi') { if (!XI_T[d.tipo] || !doppio(altri(x => x.tipo === d.tipo && String(x.anno) === String(d.anno) && String(x.num) === String(d.num)))) return; nu = String(xiNext(d.tipo, d.anno)); da = xiNum(d); a = xiNum({ ...d, num: nu }); che = 'Il documento'; }
+        else {
+          if (!(P = (String(d.num || '').match(/^(CN-\d{4}-)\d+$/) || [])[1]) || !doppio(altri(x => x.num === d.num))) return;
+          nu = P + String(Math.max(...Object.keys(db.config).filter(z => z.startsWith('cnt:')).map(z => String((cfg(z) || {}).num || '')).map(z => z.startsWith(P) ? parseInt(z.slice(P.length), 10) || 0 : 0)) + 1).padStart(3, '0'); da = d.num; a = nu; che = 'La pratica';
+        }
+        ops.push({ action: 'upsert', sheet: 'Config', row: { chiave: k, valore: JSON.stringify({ ...d, num: nu }) }, nw: 1 });
+      }
+      (db.magmov || []).forEach(r => { if (String(r.doc) === id && String(r.causale || '').includes(da)) ops.push({ action: 'upsert', sheet: 'MagMov', row: { ...r, causale: String(r.causale).replace(da, a) } }); });
+      applyMany(ops); queue.push(...ops);
+      avviso(`${che} ${da} ora è ${a}`, 'Un altro dispositivo aveva appena usato lo stesso numero. Se hai già scaricato il PDF, scaricalo di nuovo.');
+    });
+  }
+  // avviso che resta finché non lo chiudi (per le cose che il messaggio veloce in basso farebbe perdere)
+  function avviso(t, d) {
+    let b = $('#avvisi'); if (!b) { b = document.createElement('div'); b.id = 'avvisi'; b.className = 'avv-w'; b.setAttribute('role', 'alert'); document.body.appendChild(b); }
+    if ([...b.children].some(x => x.dataset.k === t + d)) return;
+    const x = document.createElement('div'); x.className = 'avv'; x.dataset.k = t + d;
+    x.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2.5 20h19z"/><path d="M12 10v4.5M12 17.5v.01"/></svg><div><b>${esc(t)}</b><p>${esc(d)}</p></div><button type="button" class="btn sm">Ho capito</button>`;
+    x.querySelector('button').onclick = () => { x.remove(); if (!b.children.length) b.remove(); };
+    b.appendChild(x);
+  }
+  // ridisegna solo se non si sta scrivendo in un campo della pagina: altrimenti aspetta che il campo venga lasciato
+  let softPend = false;
+  const typing = () => { const a = document.activeElement; return !!(a && a.closest && a.closest('.view') && a.matches('input:not([type=checkbox]):not([type=radio]), textarea, select, [contenteditable="true"]')); };
+  function renderSoft() {
+    if (document.querySelector('.bx')) { boxRenderPend = true; return; }
+    if (!typing()) return render();
+    if (softPend) return; softPend = true;
+    const go = () => setTimeout(() => { if (typing()) return; document.removeEventListener('focusout', go, true); if (softPend) { softPend = false; render(); } }, 250);
+    document.addEventListener('focusout', go, true);
+  }
+
+  // una sola richiesta alla volta tra letture e salvataggi
+  let netP = Promise.resolve(), flushQ = false, flT = 0, flushN = 0, errT = 0;
+  const netLock = fn => { const p = netP.then(fn); netP = p.catch(() => {}); return p; };
+  const needNews = op => op.sheet === 'Config' ? !NOSH.test(opKey(op)) : !!op.nw;
+  function flush() { if (flushQ) return netP; flushQ = true; return netLock(() => { flushQ = false; return flush0(); }); }
+  async function flush0() {
+    clearTimeout(flT);
+    if (isLocal() || !queue.length || !url || !tok) return setSync();
+    syncing = true; setSync(); let wait = 0, batch = [];
     try {
-      await api('batch', { ops: batch });
-      queue = queue.slice(batch.length); save(); online = true;
+      if (Date.now() - pulledAt > 700 && queue.some(needNews)) try { await readNews(false); } catch (e) { if (e instanceof AuthError || e instanceof TypeError || e.name === 'AbortError') throw e; } // se la lettura non riesce per un altro motivo si salva lo stesso
+      batch = queue.slice(0, flushN || 4000);
+      const sent = squeeze(batch), O = wire(sent), j = await post('batch', { ops: O }), S = new Set(batch);
+      queue = queue.filter(o => !S.has(o)); online = true; flushN = flushN && queue.length ? Math.min(4000, flushN * 2) : 0;
+      segna(sent); noteSent(sent, O); save(); wait = queue.length ? 200 : 0;
+      if (j.skipped) { // lo script ha rifiutato qualche modifica: prima sembrava salvata e spariva dopo ore
+        avviso(j.skipped === 1 ? 'Una modifica non è stata salvata' : `${j.skipped} modifiche non sono state salvate`, 'Il tuo accesso non permette di cambiare questi dati: chiedi il permesso al titolare.');
+        db.fullT = 0; setTimeout(() => pull(), 300);
+      }
     } catch (e) {
-      if (e instanceof AuthError) { syncing = false; return; }
-      if (e instanceof TypeError) online = false; else toast('Errore salvataggio: ' + e.message);
+      if (e instanceof AuthError) return;
+      if (e instanceof TypeError || e.name === 'AbortError') { online = false; wait = navigator.onLine === false ? 0 : 30000; } else wait = badOp(e, batch);
     } finally { syncing = false; setSync(); }
-    if (queue.length && online) setTimeout(flush, 4000);
+    if (queue.length && wait) flT = setTimeout(flush, wait);
+  }
+  // errore che non è di rete: si dimezza l'invio finché resta solo l'operazione che lo provoca; se è troppo grande per Google si mette da parte, così le altre partono
+  function badOp(e, batch) {
+    const m = String(e && e.message || e), big = /50[.,\s]?000|single cell/i.test(m), op = batch[0];
+    if (!big && Date.now() - errT > 30000) { errT = Date.now(); toast('Errore salvataggio: ' + m + ' · riprovo da solo'); }
+    if (batch.length > 1) { flushN = Math.max(1, Math.floor(batch.length / 2)); return big ? 100 : 4000; }
+    if (!op) return 8000;
+    if (big) {
+      queue = queue.filter(o => o !== op); LS.set('cdc_scarti', [...LS.get('cdc_scarti', []), { t: Date.now(), e: m, op }].slice(-10)); save();
+      avviso('Una modifica non è stata salvata', `${op.sheet === 'Config' ? 'Voce' : 'Documento'} troppo grande per il Foglio Google. Tutte le altre modifiche sono state salvate.`); return 100;
+    }
+    op.ko = (op.ko || 0) + 1; if (op.ko > 2) queue = [...queue.filter(o => o !== op), op];
+    return Math.min(60000, 4000 * op.ko);
   }
   let pulling = false, pullMe = '';
   async function pull(showToast) {
     if (isLocal()) { if (showToast) toast('Modalità solo dispositivo'); return; }
     if (pulling && !showToast) return; // v334: mai due letture insieme (le Scatole ne chiedono una ogni pochi secondi)
-    pulling = true;
-    try {
+    pulling = true; let ok = true;
+    await netLock(async () => {
       setSync('Aggiorno…');
-      if (!tok) { showLogin(); return; }
-      // v131: con lo script cdc-5.4 si scaricano solo le righe cambiate dall'ultima volta («since»).
-      // Tutto da capo: col pulsante «Aggiorna», la prima volta, o se l'ultima lettura completa ha più di 6 ore (modifiche fatte a mano nei fogli)
-      const since = !showToast && db.syncT && Date.now() - (db.fullT || 0) < 6 * 3600e3 ? db.syncT : 0;
-      const j = await post('all', since ? { since } : {});
-      let changed = true;
-      if (j.data && j.data.delta) changed = mergeDelta(j.data, j.v);
-      else db = { movimenti: j.data.movimenti || [], config: j.data.config || {}, ai: !!j.data.ai, aik: j.data.aiKeys || { gemini: !!j.data.ai }, aiFirst: j.data.aiFirst || 'gemini', v: j.v, gls: j.data.gls || (j.v >= 'cdc-1.1' ? [] : db.gls || []), gasolio: j.data.gasolio || (j.v >= 'cdc-1.2' ? [] : db.gasolio || []), pdf: j.data.pdf || [], fatture: j.data.fatture || (j.v >= 'cdc-1.4' ? [] : db.fatture || []), clienti: j.data.clienti || [], articoli: j.data.articoli || [], magmov: j.data.magmov || [], ddt: j.data.ddt || [], vendite: j.data.vendite || [], incassi: j.data.incassi || [], fornitori: j.data.fornitori || [], dipendenti: j.data.dipendenti || [], presenze: j.data.presenze || [], assenze: j.data.assenze || [], carte: j.data.carte || [], fondi: j.data.fondi || [], spese: j.data.spese || [], estratti: j.data.estratti || [], staff: j.data.staff || [], fullT: j.data.t ? Date.now() : 0 };
-      db.syncT = j.data.t || 0;
-      if (j.data.user) { const us = JSON.stringify(j.data.user); if (us !== pullMe) { pullMe = us; applyMe(j.data.user); } } // v335: menu e intestazioni si rifanno solo se il profilo è cambiato
-      pulledAt = Date.now(); online = true;
-      if (changed) { applyMany(queue); save(); if (document.querySelector('.bx')) boxRenderPend = true; else render(); if (window.CDC_BOX && window.CDC_BOX.sync) window.CDC_BOX.sync(); } else { clearTimeout(idbT); idbT = setTimeout(idbSave, 1200); } // niente di nuovo: la pagina non si ridisegna
-      if (showToast) toast('Dati aggiornati');
-    } catch (e) {
-      if (e instanceof AuthError) { pulling = false; return; }
-      online = false;
-      if (showToast) toast('Impossibile collegarsi');
-    }
-    pulling = false;
+      if (!tok) { showLogin(); ok = false; return; }
+      try { await readNews(showToast); if (showToast) toast('Dati aggiornati'); }
+      catch (e) { if (e instanceof AuthError) { ok = false; return; } online = false; if (showToast) toast('Impossibile collegarsi'); }
+    });
+    pulling = false; if (!ok) return;
     setSync(); flush();
+  }
+  // legge dal server e unisce ai dati del dispositivo (usata da pull e, prima di inviare, da flush)
+  async function readNews(showToast) {
+    // v131: con lo script cdc-5.4 si scaricano solo le righe cambiate dall'ultima volta («since»).
+    // Tutto da capo: col pulsante «Aggiorna», la prima volta, o se l'ultima lettura completa ha più di 6 ore (modifiche fatte a mano nei fogli)
+    const since = !showToast && db.syncT && db.cfgs && Date.now() - (db.fullT || 0) < 6 * 3600e3 ? db.syncT : 0;
+    const j = await post('all', since ? { since } : {}), ch = takeData(j);
+    if (j.data.user) { const us = JSON.stringify(j.data.user); if (us !== pullMe) { pullMe = us; applyMe(j.data.user); } } // v335: menu e intestazioni si rifanno solo se il profilo è cambiato
+    pulledAt = Date.now(); online = true;
+    if (ch) { applyMany(queue); renum(); save(); renderSoft(); if (window.CDC_BOX && window.CDC_BOX.sync) window.CDC_BOX.sync(); if (window.CDC_CN && window.CDC_CN.sync) window.CDC_CN.sync(); }
+    else { clearTimeout(idbT); idbT = setTimeout(idbSave, 1200); } // niente di nuovo: la pagina non si ridisegna
+  }
+  // dati del server → db; restituisce true se c'è qualcosa di nuovo da mostrare
+  function takeData(j) {
+    const d = j.data || {}, C = d.config || {}, tutta = !d.delta || (d.full || []).includes('config'); let ch = true; // tutta: Config riletta per intero
+    const shadow = o => { const S = {}; Object.keys(o).forEach(k => { if (!NOSH.test(k) && !cfgBad.has(k)) S[k] = JSON.stringify(o[k]); }); return S; };
+    const P = tutta ? {} : db.cfgp || (db.cfgp = {}), miss = cfgJoin(C, P), rif = db.cfgs ? verifica(C) : 0; rebase(C);
+    if (!$('#sheet').hidden) Object.keys(C).forEach(k => { const v = (db.config || {})[k]; if (!NOSH.test(k) && !shBase.has(k) && v !== undefined && JSON.stringify(v) !== JSON.stringify(C[k])) shBase.set(k, JSON.stringify(v)); });
+    if (d.delta) {
+      const via = ((d.del || {}).config || []).filter(k => { delete P[k]; return !PART.test(k); });
+      if (tutta) { db.cfgp = P; db.cfgs = shadow(C); }
+      else { // una chiave uguale a com'era non è una novità (il server rimanda anche le mie ultime scritture)
+        Object.keys(C).forEach(k => { if (db.cfgs[k] !== undefined && db.cfgs[k] === JSON.stringify(C[k])) delete C[k]; });
+        Object.assign(db.cfgs, shadow(C)); via.forEach(k => { delete db.cfgs[k]; });
+      }
+      ch = mergeDelta({ ...d, config: d.config ? C : undefined, del: { ...d.del, config: via.filter(k => k in (db.config || {})) } }, j.v);
+    } else {
+      const R = { config: C, cfgp: P, cfgs: shadow(C), ai: !!d.ai, aik: d.aiKeys || { gemini: !!d.ai }, aiFirst: d.aiFirst || 'gemini', v: j.v, pdf: d.pdf || [], staff: d.staff || [], fullT: d.t ? Date.now() : 0 };
+      Object.values(KEY).forEach(k => { R[k] = d[k] || []; }); // tutti i fogli di KEY (prima mancavano i documenti dei fornitori)
+      db = R;
+    }
+    db.syncT = d.t || 0; if (miss) db.fullT = 0; // un valore lungo è arrivato a metà: la prossima lettura è completa
+    return ch || rif > 0;
   }
   // v334: con le Scatole inventario aperte (e la pagina in vista) gli aggiornamenti degli altri dispositivi arrivano ogni 4 secondi
   let boxLiveT = 0;
@@ -668,10 +922,12 @@
     let ch = full.size > 0 || !!(d.config && Object.keys(d.config).length) || !!(del.config && del.config.length) || JSON.stringify(d.pdf || []) !== JSON.stringify(db.pdf || []) || (!!d.staff && JSON.stringify(d.staff) !== JSON.stringify(db.staff || []));
     Object.values(KEY).forEach(k => {
       if (full.has(k)) { db[k] = d[k] || []; return; }
-      const up = d[k] || [], dl = new Set((del[k] || []).map(String));
+      let up = d[k] || []; const dl = new Set((del[k] || []).map(String));
       if (!up.length && !dl.size) return;
-      ch = true;
       const L = db[k] || (db[k] = []), ix = new Map(L.map((r, i) => [String(r.id), i]));
+      up = up.filter(r => { const i = ix.get(String(r.id)); return i == null || JSON.stringify(L[i]) !== JSON.stringify(r); }); // v347: le righe appena scritte da qui non sono una novità
+      if (!up.length && !L.some(r => dl.has(String(r.id)))) return;
+      ch = true;
       up.forEach(r => { const i = ix.get(String(r.id)); if (i != null) L[i] = r; else { ix.set(String(r.id), L.length); L.push(r); } });
       if (dl.size) db[k] = L.filter(r => !dl.has(String(r.id)));
     });
@@ -828,10 +1084,10 @@
   async function renderCn() {
     const el = $('#cn-body'); if (!el) return;
     if (!DEMO && !isLocal() && db.v && db.v < 'cdc-5.47') { el.innerHTML = '<div class="card dp-empty"><h3>Aggiorna lo script Google</h3><p>Per salvare cantieri e sopralluoghi serve lo script versione cdc-5.47 o successiva: senza aggiornamento i dati inseriti spariscono alla sincronizzazione successiva.</p></div>'; return; }
-    if (!window.CDC_CN) { el.innerHTML = '<div class="card"><div class="empty">Carico i cantieri…</div></div>'; try { await loadLib('cantieri.js?v=265'); } catch { el.innerHTML = '<div class="card"><div class="empty">Sezione non disponibile: controlla la connessione e riprova</div></div>'; return; } if (view !== 'cantieri') return; }
+    if (!window.CDC_CN) { el.innerHTML = '<div class="card"><div class="empty">Carico i cantieri…</div></div>'; try { await loadLib('cantieri.js?v=347'); } catch { el.innerHTML = '<div class="card"><div class="empty">Sezione non disponibile: controlla la connessione e riprova</div></div>'; return; } if (view !== 'cantieri') return; }
     if (!window.CDC_CN) return;
     window.CDC_CN.render(el, {
-      db: () => db, write, api, num, esc, eur, eur0, fmtNum, dIt, uid, toast, busy, sub, cfg, openSheet, closeSheet, loadXlsx, loadLib, docView, countTo,
+      db: () => db, write, merge: merge3, api, num, esc, eur, eur0, fmtNum, dIt, uid, toast, busy, sub, cfg, openSheet, closeSheet, loadXlsx, loadLib, docView, countTo,
       pdfKit: async () => { const [jsPDF, logo, fonts] = await Promise.all([loadPdf(), logoPng(), loadFonts()]); return { jsPDF, logo, fonts }; },
       orgName: () => ORG.n, me: () => me, DEMO: () => DEMO, isOwner: () => isOwnerU(), secPerm, online: () => !DEMO && !isLocal() && navigator.onLine, isLocal
     });
@@ -1733,7 +1989,7 @@
     $('#sheet-del').hidden = !del; $('#sheet-del').textContent = 'Elimina';
     $('#sheet-form').classList.remove('wide', 'xwide', 'dk-sheet'); $('#sheet-ok').classList.remove('dp-danger');
     onSubmit = submit; onDelete = del;
-    clearTimeout(closeSheet._t);
+    clearTimeout(closeSheet._t); shBase.clear();
     $('#sheet').classList.remove('closing');
     $('#sheet').hidden = false;
     document.body.style.overflow = 'hidden';
@@ -1742,7 +1998,7 @@
   }
   function closeSheet() {
     const sh = $('#sheet');
-    onSubmit = onDelete = null; document.body.style.overflow = '';
+    onSubmit = onDelete = null; document.body.style.overflow = ''; shBase.clear();
     if (sh.hidden) return;
     if (reduced()) { sh.hidden = true; return; }
     sh.classList.add('closing');
@@ -3521,7 +3777,7 @@
   const pvGet = id => { const p = cfg('pv:' + id); return p ? JSON.parse(JSON.stringify(p)) : null; };
   const pvSave = p => { p.agg = new Date().toISOString(); const co = pvCliOps(p); write([...co, { action: 'upsert', sheet: 'Config', row: { chiave: 'pv:' + p.id, valore: JSON.stringify(p) } }]); };
   // salva senza ridisegnare la pagina (mentre si scrive nel preventivo)
-  const pvQuiet = p => { if (!p) return; p.agg = new Date().toISOString(); const ops = [...pvCliOps(p), { action: 'upsert', sheet: 'Config', row: { chiave: 'pv:' + p.id, valore: JSON.stringify(p) } }]; applyMany(ops); if (!isLocal()) queue.push(...ops); save(); flush(); };
+  const pvQuiet = p => { if (!p) return; if (p === pvFormP) $$('#pv-ed :is([data-pvf],[data-pvlp],[data-pvls],[data-pvpr])').forEach(el => { el._b = el.value; }); p.agg = new Date().toISOString(); write([...pvCliOps(p), { action: 'upsert', sheet: 'Config', row: { chiave: 'pv:' + p.id, valore: JSON.stringify(p) } }], 1); };
   const pvNextNum = () => { const y = new Date().getFullYear(), n = pvList().filter(p => String(p.num).startsWith(`P${y}-`)).map(p => Number(String(p.num).split('-')[1]) || 0); return `P${y}-${String((n.length ? Math.max(...n) : 0) + 1).padStart(3, '0')}`; };
   const PV_ST = { bozza: ['Bozza', ''], inviato: ['Inviato', 'soon'], accettato: ['Accettato', 'paid'], rifiutato: ['Rifiutato', 'late'] };
   // v114: DDT e fatture creati dal preventivo, e stato «fatturato» (automatico, oppure scelto a mano: p.fatt = 'si' | 'no')
@@ -3535,7 +3791,7 @@
   const pvTotals = p => { const sub = r2(p.righe.reduce((s, l) => s + pvLineTot(l), 0) + (p.pers || []).reduce((s, r) => s + pvPersTot(p, r), 0)), sc = r2(sub * num(p.sconto) / 100), imp = r2(sub - sc), iva = r2(imp * (num(p.iva) || 0) / 100); const costo = r2(p.righe.reduce((s, l) => { const a = pvAcq(l.it, l.c); return a == null ? s : s + a * pvLineQ(l); }, 0)), noCost = p.righe.filter(l => pvAcq(l.it, l.c) == null).length; return { sub, sc, imp, iva, tot: r2(imp + iva), costo, noCost, marg: r2(imp - costo), pz: p.solo ? num(p.spz) : p.righe.reduce((s, l) => s + pvLineQ(l), 0) }; };
   const pvAmt = t => ivaOn ? t.tot : t.imp; // v156: segue Netto / +IVA
   // aggiorna i prezzi non scritti a mano con il prezzo al pubblico attuale
-  const pvRefresh = p => { p.righe.forEach(l => { if (!l.man) { const v = pvPubFor(p, l.it, l.c); l.p = v; } }); return p; };
+  const pvRefresh = p => { p.righe.forEach(l => { if (!l.man) { const v = pvPubFor(p, l.it, l.c); if (v != null) l.p = v; } }); return p; }; // v347: se il catalogo non è ancora caricato resta il prezzo salvato
   /* ---------- v69: clienti dei preventivi (Config «pvClienti») con ricarico % personale ---------- */
   const pvCliList = () => { const c = cfg('pvClienti'); return Array.isArray(c) ? c.map(x => ({ ...x })) : []; };
   const pvCliKey = memo(s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\b(s\.?\s?r\.?\s?l\.?s?|s\.?\s?p\.?\s?a\.?|s\.?\s?n\.?\s?c\.?|s\.?\s?a\.?\s?s\.?)(?=\s|$)/g, '').replace(/[^a-z0-9]/g, ''));
@@ -4666,17 +4922,29 @@
           <div class="card pv-tots" id="pv-tots"></div>
         </div>
       </div>`;
+    { const ed = $('#pv-ed'); if (ed) { ed._k = p.righe.map(pvLKey); $$('input[type=hidden][data-pvf]', ed).forEach(el => { el._b = el.value; }); } }
     pvTotUpd(p); pvLogoFill(); pvLinesDrag();
   }
   // legge il preventivo dai campi della pagina (senza salvare)
+  // v347: conta solo quello che è stato cambiato qui dopo l'ultimo disegno o salvataggio: il resto viene dai dati, perché può averlo cambiato un altro dispositivo
+  let pvFormP = null;
+  const pvFNew = el => el.value !== (el._b !== undefined ? el._b : el.tagName === 'SELECT' ? ([...el.options].find(o => o.defaultSelected) || el.options[0] || {}).value : el.defaultValue);
+  const pvLKey = l => [l.sup || '', l.it, l.c || '', l.srv || ''].join('|');
+  // riga del modulo → riga del preventivo (se intanto le righe sono cambiate da un altro dispositivo si ritrova dal prodotto)
+  function pvFormRow(ed, p) {
+    const K = ed._k, used = new Set(); if (!K) return i => p.righe[i];
+    const M = K.map((k, i) => p.righe[i] && pvLKey(p.righe[i]) === k ? (used.add(i), i) : -1);
+    K.forEach((k, i) => { if (M[i] < 0) { M[i] = p.righe.findIndex((l, x) => !used.has(x) && pvLKey(l) === k); used.add(M[i]); } });
+    return i => p.righe[M[i]];
+  }
   function pvFromForm() {
     const ed = $('#pv-ed'); if (!ed) return null;
-    const p = pvGet(ed.dataset.id); if (!p) return null;
-    pvRefresh(p);
-    $$('[data-pvf]', ed).forEach(el => { const k = el.dataset.pvf, v = el.value; if (k.startsWith('cliente.')) { p.cliente = p.cliente || {}; p.cliente[k.slice(8)] = v.trim(); } else if (k === 'valid' || k === 'sconto' || k === 'iva' || k === 'spz') p[k] = num(v); else p[k] = v; });
-    $$('[data-pvlp]', ed).forEach(el => { const l = p.righe[+el.dataset.pvlp]; if (!l) return; const v = String(el.value).trim(), auto = pvPubFor(p, l.it, l.c); if (v === '') { l.p = auto; l.man = false; } else { const n = num(v); l.man = auto == null || Math.abs(n - auto) > .004; l.p = n; } });
-    $$('[data-pvls]', ed).forEach(el => { const l = p.righe[+el.dataset.pvls]; if (l) l.sc = Math.min(100, Math.max(0, num(el.value))); });
-    $$('[data-pvpr]', ed).forEach(el => { const [i0, k] = el.dataset.pvpr.split(':'), r = (p.pers || [])[+i0]; if (!r) return; const v = String(el.value).trim(); if (k === 'd') { if (v !== r.d) { r.d = v; } } else if (k === 'q') { const nq = v === '' ? null : num(v); if (nq !== r.q) r.q = nq; } else if (k === 'p') r.p = num(v); else if (k === 'slot') r.slot = v; });
+    const p = pvFormP = pvGet(ed.dataset.id); if (!p) return null;
+    pvRefresh(p); const riga = pvFormRow(ed, p);
+    $$('[data-pvf]', ed).forEach(el => { if (!pvFNew(el)) return; const k = el.dataset.pvf, v = el.value; if (k.startsWith('cliente.')) { p.cliente = p.cliente || {}; p.cliente[k.slice(8)] = v.trim(); } else if (k === 'valid' || k === 'sconto' || k === 'iva' || k === 'spz') p[k] = num(v); else p[k] = v; });
+    $$('[data-pvlp]', ed).forEach(el => { const l = pvFNew(el) && riga(+el.dataset.pvlp); if (!l) return; const v = String(el.value).trim(), auto = pvPubFor(p, l.it, l.c); if (v === '') { l.p = auto; l.man = false; } else { const n = num(v); l.man = auto == null || Math.abs(n - auto) > .004; l.p = n; } });
+    $$('[data-pvls]', ed).forEach(el => { const l = pvFNew(el) && riga(+el.dataset.pvls); if (l) l.sc = Math.min(100, Math.max(0, num(el.value))); });
+    $$('[data-pvpr]', ed).forEach(el => { if (!pvFNew(el)) return; const [i0, k] = el.dataset.pvpr.split(':'), r = (p.pers || [])[+i0]; if (!r) return; const v = String(el.value).trim(); if (k === 'd') { if (v !== r.d) { r.d = v; } } else if (k === 'q') { const nq = v === '' ? null : num(v); if (nq !== r.q) r.q = nq; } else if (k === 'p') r.p = num(v); else if (k === 'slot') r.slot = v; });
     return p;
   }
   function pvTotUpd(p) {
@@ -4693,6 +4961,7 @@
       <div class="pv-tr"><span>IVA ${fmtNum(num(p.iva), 0)}%</span><b id="pv-t-iva">${eur(t.iva)}</b></div>
       <div class="pv-tr t"><span>Totale</span><b id="pv-t-tot">${eur(t.tot)}</b></div>
       <div class="pv-int"${pvCli ? ' hidden' : ''}><span>Solo per te · non va nel PDF</span>${t.noCost ? `<small>${t.noCost} righe senza prezzo d'acquisto: margine incompleto</small>` : ''}<div class="pv-tr"><span>Costo d'acquisto</span><b>${eur(t.costo)}</b></div><div class="pv-tr"><span>Margine</span><b class="${t.marg >= 0 ? 'pos' : 'neg'}">${eur(t.marg)}${t.imp ? ` · ${fmtNum(t.marg / t.imp * 100, 0)}%` : ''}</b></div></div>`;
+    const g = $('#pv-gsc'), s0 = num((cfg('pv:' + p.id) || {}).sconto); if (g) g._b = s0 ? fmtIn(s0) : ''; // lo sconto appena scritto e non ancora salvato resta «da salvare»
   }
   function pvLineEdit(i) {
     const p = pvFromForm(); if (!p) return; const l = p.righe[i]; if (!l) return;
@@ -5174,7 +5443,7 @@
   }
   const pvShortUrl = u => String(u || '').replace(/^https:\/\/www\.payperwear\.com\/flex\/AppData\/Redational\/ppw2025\/img\//, 'p:').replace(/^https:\/\/www\.jamesross\.it\/images\/products\//, 'j:');
   const pvCfgMap = k => { const c = cfg(k); return c && typeof c === 'object' ? { ...c } : {}; };
-  const pvCfgQuiet = (k, v) => { const ops = [{ action: 'upsert', sheet: 'Config', row: { chiave: k, valore: JSON.stringify(v) } }]; applyMany(ops); if (!isLocal()) queue.push(...ops); save(); flush(); };
+  const pvCfgQuiet = (k, v) => write([{ action: 'upsert', sheet: 'Config', row: { chiave: k, valore: JSON.stringify(v) } }], 2);
   const pvAiCan = () => aiReady() && !pvAiOff && (!db.v || db.v >= 'cdc-2.1');
   const pvAiFail = e => { if (e instanceof AuthError) throw e; const m = String(e && e.message || e); if (/sconosciuta|quota|billing|not found|non supportat|permission|API key/i.test(m)) pvAiOff = true; pvAiMsg = m; };
   // l'IA guarda la foto e indica dove va il logo (risultato salvato: non lo richiede più)
@@ -11032,6 +11301,7 @@
       } catch {}
       // apre subito con la copia salvata sul dispositivo; intanto chiede gli aggiornamenti al Foglio Google
       const legacy = localStorage.getItem('cdc_data') != null;
+      if (qLoad) { const q = await IDB.get(qKey()).catch(() => null); qLoad = false; if (Array.isArray(q) && q.length) queue = [...q, ...queue]; }
       const cached = await Promise.race([IDB.get(dbKey()).catch(() => null), new Promise(r => setTimeout(() => r(null), 4000))]);
       if (cached && cached.movimenti && !pulledAt) { db = cached; applyMany(queue); }
       dbChanged();
