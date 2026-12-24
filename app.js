@@ -1041,7 +1041,7 @@
   /* v121: Analisi — cerca, filtra, raggruppa ed esporta tutti i dati (analisi.js, caricato quando serve) */
   async function renderAn() {
     const el = $('#an-body'); if (!el) return;
-    if (!window.CDC_AN) { el.innerHTML = '<div class="card"><div class="empty">Carico l\'analisi…</div></div>'; try { await loadLib('analisi.js?v=346'); } catch { el.innerHTML = '<div class="card"><div class="empty">Analisi non disponibile: controlla la connessione e riprova</div></div>'; return; } if (view !== 'analisi') return; }
+    if (!window.CDC_AN) { el.innerHTML = '<div class="card"><div class="empty">Carico l\'analisi…</div></div>'; try { await loadLib('analisi.js?v=348'); } catch { el.innerHTML = '<div class="card"><div class="empty">Analisi non disponibile: controlla la connessione e riprova</div></div>'; return; } if (view !== 'analisi') return; }
     window.CDC_AN.render(el, {
       db: () => db, num, esc, eur, eur0, fmtNum, dIt, toast, busy, sub, isMain, ivaRate,
       modOn: k => modOn(k), lyName: c => lyName(c), pvList, pvTotals, pvFatt, giacMap, fMatch: (f, n) => fMatch(f, n),
@@ -6167,12 +6167,33 @@
   const faRighe = r => { try { const x = JSON.parse(r.righe || '[]'); return Array.isArray(x) ? x : []; } catch { return []; } };
   const faDdt = r => String(r.ddt || '').split(/[,;\s]+/).map(x => x.replace(/[^0-9a-z]/gi, '').toUpperCase()).filter(x => x.length > 2);
   const normDoc = memo(s => String(s || '').replace(/[^0-9a-z]/gi, '').toUpperCase());
-  const fornKey = s => String(s || '').toUpperCase().replace(/S\.?R\.?L\.?|S\.?P\.?A\.?|ITALIA|[^A-Z0-9 ]/g, ' ').trim().split(/\s+/)[0] || '';
+  /* v348: quando due documenti sono «lo stesso». I fornitori ripartono da 1 ogni anno, quindi conta anche l'anno (prima la fattura 5/2027 cancellava i costi della 5/2026);
+     il fornitore è lo stesso anche se scritto in modo un po' diverso, ma le parole generiche da sole non bastano («Ferramenta Rossi» non è «Ferramenta Bianchi») */
+  const FORN_GEN = new Set('FERRAMENTA AUTORICAMBI RICAMBI OFFICINA OFFICINE AUTOFFICINA EDIL EDILIZIA EDILMATERIALI MATERIALI COLORIFICIO ELETTRO ELETTRICA ELETTROFORNITURE ELETTRAUTO IDRAULICA TERMOIDRAULICA IDROTERMICA GOMME GOMMISTA PNEUMATICI CARROZZERIA FALEGNAMERIA LEGNAMI TIPOGRAFIA GRAFICA STAMPERIA RICAMIFICIO IMPRESA DITTA GRUPPO CENTRO STUDIO NUOVA NUOVO FRATELLI AZIENDA SOCIETA COOPERATIVA CONSORZIO TRASPORTI AUTOTRASPORTI NOLEGGIO NOLEGGI SERVIZI FORNITURE UTENSILERIA MACCHINE STAZIONE DISTRIBUTORE HOTEL RISTORANTE TRATTORIA PIZZERIA CARTOLERIA ANTINFORTUNISTICA ABBIGLIAMENTO MOBILI ARREDAMENTI INFORMATICA COMMERCIALE INDUSTRIA INDUSTRIE'.split(' '));
+  const fornSame = (x, y) => { const a = fKey(x), b = fKey(y); if (!a || !b) return false; if (a === b) return true; const [c, l] = a.length < b.length ? [a, b] : [b, a], w = fK1(x); return (l.startsWith(c + ' ') || (w.length >= 4 && w === fK1(y))) && !FORN_GEN.has(l.startsWith(c + ' ') ? c : w); };
+  const yOf = s => validD(s) ? String(s).slice(0, 4) : '';
+  const sameY = (a, b) => { const x = yOf(a), y = yOf(b); return !x || !y || x === y; };
+  const docSame = (a, b) => !!normDoc(a.numero) && normDoc(a.numero) === normDoc(b.numero) && sameY(a.data, b.data) && fornSame(a.fornitore, b.fornitore);
+  const ggTra = (a, b) => (parseD(b) - parseD(a)) / 864e5; // giorni da a a b
   /* ---------- v141: Acquisti = DDT e fatture dei fornitori, collegati tra loro ---------- */
   const ddtNums = f => String(f.ddt || '').split(/[,;]+/).map(x => x.trim()).filter(Boolean);
-  // DDT dell'archivio collegati a una fattura: stesso fornitore e numero richiamato dalla fattura, oppure il DDT indica la fattura
-  const ddtOfFa = f => { const n = new Set(ddtNums(f).map(normDoc)), fk = fornKey(f.fornitore), nf = normDoc(f.numero); return (db.docforn || []).filter(d => d.tipo === 'ddt' && fornKey(d.fornitore) === fk && ((normDoc(d.numero) && n.has(normDoc(d.numero))) || (nf && normDoc(d.fattura) === nf))); };
-  const faOfDdt = d => { const fk = fornKey(d.fornitore), nd = normDoc(d.numero), nf = normDoc(d.fattura); return faRows().find(f => fornKey(f.fornitore) === fk && ((nf && normDoc(f.numero) === nf) || (nd && ddtNums(f).map(normDoc).includes(nd)))) || null; };
+  const mapAdd = (m, k, v) => { const a = m.get(k); if (a) a.push(v); else m.set(k, [v]); };
+  const faNumIx = () => dvMemo('faNumIx', () => { const n = new Map(), d = new Map(); faRows().forEach(f => { if (normDoc(f.numero)) mapAdd(n, normDoc(f.numero), f); ddtNums(f).forEach(x => { if (normDoc(x)) mapAdd(d, normDoc(x), f); }); }); return { n, d, id: new Set(faRows().map(f => f.id)) }; });
+  // fattura di un DDT: stesso fornitore, e il DDT ne porta il numero oppure la fattura richiama il DDT. Se vanno bene più fatture (lo stesso numero torna ogni anno) vince la più vicina di data
+  function faOfDdt(d, nuova) {
+    const nd = normDoc(d.numero), nf = normDoc(d.fattura); if (!nd && !nf) return null;
+    const X = faNumIx(), C = [...(nf && X.n.get(nf) || []), ...(nd && X.d.get(nd) || [])]; if (nuova) C.push(nuova);
+    let best = null, bd = Infinity;
+    C.forEach(f => {
+      const a = !!nf && normDoc(f.numero) === nf, b = !!nd && ddtNums(f).some(x => normDoc(x) === nd); if ((!a && !b) || !fornSame(f.fornitore, d.fornitore)) return;
+      const g = validD(d.data) && validD(f.data) ? ggTra(d.data, f.data) : 100; if (!(a && b) && (g < -60 || g > 200)) return; // senza il richiamo da tutte e due le parti, le date devono essere vicine
+      const k = g >= -3 ? g : 1000 - g; if (k < bd) { bd = k; best = f; } // la fattura di solito è dello stesso giorno o dopo
+    });
+    return best;
+  }
+  // DDT dell'archivio collegati a una fattura
+  const ddtFaIx = () => dvMemo('ddtFaIx', () => { const m = new Map(); (db.docforn || []).forEach(d => { const f = d.tipo === 'ddt' && faOfDdt(d); if (f) mapAdd(m, f.id, d); }); return m; });
+  const ddtOfFa = f => ddtFaIx().get(f.id) || (faNumIx().id.has(f.id) ? [] : (db.docforn || []).filter(d => d.tipo === 'ddt' && (faOfDdt(d, f) || {}).id === f.id));
   const ACQ_ATT = '<svg class="acq-clip" viewBox="0 0 24 24" aria-label="allegato"><path d="M20 11.5 12.3 19.2a5 5 0 0 1-7.1-7.1l8-8a3.4 3.4 0 0 1 4.8 4.8l-8 8a1.7 1.7 0 0 1-2.4-2.4l7.3-7.3"/></svg>';
   let acqQ = '', acqSt = '', mvMode = 'doc';
   function acqDocs() {
@@ -6222,14 +6243,16 @@
   const faByIdx = (a, b) => faIndex().pos.get(a) - faIndex().pos.get(b);
   // collega la fattura agli acquisti registrati: prima per numero di DDT/fattura, poi per codici articolo dello stesso fornitore
   function faLink(r) {
-    const docs = new Set([...faDdt(r), normDoc(r.numero)].filter(Boolean)), fk = fornKey(r.fornitore), X = faIndex();
-    let rows = [...docs].flatMap(d => X.doc.get(d) || []).sort(faByIdx);
+    const nf = normDoc(r.numero), docs = new Set([...faDdt(r), nf].filter(Boolean)), X = faIndex(), forn = m => !m.fornitore || !r.fornitore || fornSame(m.fornitore, r.fornitore);
+    // v348: stesso fornitore; il numero della fattura vale nello stesso anno, quello dei DDT nei mesi vicini
+    const vicino = (m, d) => !validD(m.data) || !validD(r.data) || (d === nf ? sameY(m.data, r.data) : Math.abs(ggTra(m.data, r.data)) < 150);
+    let rows = [...new Set([...docs].flatMap(d => (X.doc.get(d) || []).filter(m => forn(m) && vicino(m, d))))].sort(faByIdx);
     let how = rows.length ? 'documento' : '';
     if (!rows.length) {
       const codes = new Set(faRighe(r).map(x => String(x.codice || '').trim().toUpperCase()).filter(Boolean));
       if (codes.size) {
         const d0 = validD(r.data) ? parseD(r.data).getTime() : null;
-        rows = [...codes].flatMap(c => X.code.get(c) || []).sort(faByIdx).filter(m => (!fk || !m.fornitore || fornKey(m.fornitore) === fk) && (!d0 || !validD(m.data) || Math.abs(parseD(m.data) - d0) < 75 * 864e5));
+        rows = [...codes].flatMap(c => X.code.get(c) || []).sort(faByIdx).filter(m => forn(m) && (!d0 || !validD(m.data) || Math.abs(parseD(m.data) - d0) < 75 * 864e5));
         if (rows.length) how = 'codici';
       }
     }
@@ -6257,7 +6280,7 @@
     if (badTot.length) A.push({ t: 'warn', h: 'Totali che non tornano', d: `In ${badTot.length} fatture imponibile + IVA non è uguale al totale.`, v: badTot.length + '', ids: badTot.map(r => r.id) });
     const badR = rows.filter(r => { const R = faRighe(r); if (!R.length || !num(r.imponibile)) return false; const s = R.reduce((a, x) => a + (num(x.totale) || num(x.quantita) * num(x.prezzo)), 0); return Math.abs(s - num(r.imponibile)) > Math.max(1, num(r.imponibile) * .01); });
     if (badR.length) A.push({ t: 'info', h: 'Righe diverse dall\'imponibile', d: `In ${badR.length} fatture la somma delle righe non coincide con l'imponibile (spese di trasporto, sconti o righe non lette).`, v: badR.length + '', ids: badR.map(r => r.id) });
-    const dup = [...groupBy(rows.filter(r => r.numero), r => fornKey(r.fornitore) + '|' + normDoc(r.numero))].filter(([, v]) => v.length > 1);
+    const dup = [...groupBy(rows.filter(r => normDoc(r.numero)), r => normDoc(r.numero) + '|' + yOf(r.data)).values()].flatMap(v => { const G = []; v.forEach(r => { const g = G.find(x => fornSame(x[0].fornitore, r.fornitore)); if (g) g.push(r); else G.push([r]); }); return G; }).filter(v => v.length > 1).map(v => ['', v]);
     if (dup.length > 3) A.push({ t: 'warn', h: 'Fatture registrate più volte', d: `${dup.length} fatture compaiono più volte, per esempio ${dup.slice(0, 3).map(([, v]) => `${esc(v[0].fornitore)} n. ${esc(v[0].numero)}`).join(', ')}…`, v: eur(dup.reduce((t, [, v]) => t + num(v[0].totale) * (v.length - 1), 0)), ids: dup.flatMap(([, v]) => v.map(r => r.id)) });
     else dup.forEach(([, v]) => A.push({ t: 'warn', h: 'Fattura registrata due volte', d: `${esc(v[0].fornitore)} n. ${esc(v[0].numero)} compare ${v.length} volte.`, v: eur(num(v[0].totale)), ids: v.map(r => r.id) }));
     const L = rows.map(r => ({ r, l: faLink(r) }));
@@ -6290,7 +6313,7 @@
     const T = faSum(rows), imp = rows.reduce((a, r) => a + num(r.imponibile), 0), iva = rows.reduce((a, r) => a + num(r.imposta), 0), tt = rows.reduce((a, r) => a + num(r.totale), 0);
     const open = rows.filter(r => !faPaid(r)), late = rows.filter(faLate);
     const L = rows.map(r => ({ r, l: faLink(r) })), okN = L.filter(x => x.l.ok).length, difN = L.filter(x => x.l.rows.length && !x.l.ok).length;
-    const forn = new Set(rows.map(r => fornKey(r.fornitore))).size;
+    const forn = new Set(rows.map(r => fKey(r.fornitore))).size;
     const per = faP ? mLabel(faP) : months.length > 1 ? `${mLabel(months[0])} – ${mLabel(months[months.length - 1])}` : months.length ? mLabel(months[0]) : '';
     const nF = n => `${n} ${n === 1 ? 'fattura' : 'fatture'}`;
     const K = [['Imponibile', imp, eur0, nF(rows.length)], ['IVA', iva, eur0, imp ? fmtNum(iva / imp * 100, 1) + '% medio' : ''], ['Totale', tt, eur0, 'IVA inclusa'],
@@ -6352,8 +6375,8 @@
       <div class="iva-sum" style="margin-top:14px"><div><span>Imponibile</span><b>${eur(num(r.imponibile))}</b></div><div><span>IVA</span><b>${eur(num(r.imposta))}</b></div><div class="t"><span>Totale fattura</span><b>${eur(num(r.totale))}</b></div></div>
       <div class="fa-chk ${l.ok ? 'ok' : l.rows.length ? 'ko' : ''}"><b>${l.ok ? 'Coincide con gli acquisti registrati' : l.rows.length ? 'Non coincide con gli acquisti registrati' : 'Nessun acquisto collegato'}</b><span>${l.rows.length ? `${l.rows.length} righe in Attrezzatura (collegate per ${l.how}) per ${eur(l.tot)} · differenza ${eur(l.diff)}` : 'Nessuna riga di Attrezzatura con lo stesso DDT o gli stessi codici.'}</span></div>
       ${R.length ? `<div class="fa-rows"><div class="fa-rh"><span>Articolo</span><span>Q.tà</span><span>Prezzo</span><span>Totale</span></div>${R.map(x => { const p = pdm.get(String(x.codice || '').trim().toUpperCase()); return `<div class="fa-rr${p ? ' warn' : ''}"><span><b>${esc(x.descrizione || '')}</b><small>${esc(x.codice || '')}${p ? ` · in archivio ${eurP(p.rif)} (${p.d > 0 ? '+' : ''}${fmtNum(p.d * 100, 0)}%)` : ''}</small></span><span>${qtyFmt(num(x.quantita))}</span><span>${eurP(num(x.prezzo))}</span><span>${eur(num(x.totale) || num(x.quantita) * num(x.prezzo))}</span></div>`; }).join('')}</div>` : ''}
-      <div class="row-btns" style="margin-top:14px">${r.pdf ? '<button type="button" class="btn sm" id="fa-open">Apri documento</button>' : '<button type="button" class="btn sm primary" id="fa-att">Allega documento</button>'}<button type="button" class="btn sm" id="fa-pay">${faPaid(r) ? 'Segna da pagare' : 'Segna pagata oggi'}</button><button type="button" class="btn sm" id="fa-edit">Modifica</button>${R.length && !l.rows.length ? '<button type="button" class="btn sm" id="fa-tomov">Aggiungi le righe ad Attrezzatura</button>' : ''}</div>`,
-      null, () => { if (!confirm('Eliminare questa fattura? (il documento resta nel tuo Drive)')) return; write([{ action: 'delete', sheet: 'Fatture', id: r.id }]); toast('Fattura eliminata'); return true; }, 'Chiudi');
+      <div class="row-btns" style="margin-top:14px">${r.pdf ? '<button type="button" class="btn sm" id="fa-open">Apri documento</button>' : '<button type="button" class="btn sm primary" id="fa-att">Allega documento</button>'}<button type="button" class="btn sm" id="fa-pay">${faPaid(r) ? 'Segna da pagare' : 'Segna pagata oggi'}</button><button type="button" class="btn sm" id="fa-edit">Modifica</button>${R.length && !l.rows.length ? '<button type="button" class="btn sm" id="fa-tomov">Aggiungi le righe ad Attrezzatura</button>' : ''}${!R.length && !l.rows.length && num(r.imponibile) && secPerm('attrezzatura') === 'w' ? '<button type="button" class="btn sm" id="fa-cost">Metti nei costi per centro</button>' : ''}</div>`,
+      null, () => faDelete(r), 'Chiudi');
     $('#sheet-ok').type = 'button'; $('#sheet-ok').onclick = closeSheet;
     const o = $('#fa-open'); if (o) o.onclick = () => docView(r.pdf, `${r.fornitore} ${r.numero}`);
     const at = $('#fa-att'); if (at) at.onclick = async () => {
@@ -6364,7 +6387,16 @@
     };
     $('#fa-pay').onclick = () => { write([{ action: 'upsert', sheet: 'Fatture', row: { ...r, stato: faPaid(r) ? 'da pagare' : 'pagata', pagata: faPaid(r) ? '' : today() } }]); closeSheet(); toast(faPaid(r) ? 'Segnata da pagare' : 'Segnata come pagata'); };
     $('#fa-edit').onclick = () => { closeSheet(); setTimeout(() => formFat(r), 250); };
+    const fc = $('#fa-cost'); if (fc) fc.onclick = () => { const co = costOps('fa', r, null); if (!co.n) return toast('I costi di questa fattura ci sono già'); write(co.ops); closeSheet(); toast(`Aggiunta ai costi${r.centro ? ' di ' + r.centro : ': assegna il centro in Acquisti'}`); };
     const tm = $('#fa-tomov'); if (tm) tm.onclick = () => { closeSheet(); setTimeout(() => openScan({ fornitore: r.fornitore, data: r.data, ndoc: r.numero }, R.filter(x => x.descrizione).map(x => ({ ...x, quantita: num(x.quantita) || 1, prezzo: num(x.prezzo) }))), 250); };
+  }
+  // v348: elimina la fattura con tutto quello che aveva creato (merce entrata, righe di costo); i DDT collegati restano, scollegati, e tornano a contare
+  function faDelete(r) {
+    const mv = GX.mov().filter(m => m.doc === r.id), cr = costDel('fa', r), ds = ddtOfFa(r), nf = normDoc(r.numero);
+    if (!confirm(`Eliminare questa fattura?${r.pdf ? ' Il documento resta nel tuo Drive.' : ''}${mv.length ? '\nI prodotti caricati con la fattura escono dal magazzino.' : ''}${cr.length ? `\n${cr.length === 1 ? 'Esce anche la riga di costo creata' : `Escono anche le ${cr.length} righe di costo create`} dalla fattura.` : ''}${ds.length ? `\n${ds.length === 1 ? 'Il DDT collegato resta' : `I ${ds.length} DDT collegati restano`} nell'archivio, senza fattura.` : ''}`)) return;
+    write([{ action: 'delete', sheet: 'Fatture', id: r.id }, ...mv.map(m => ({ action: 'delete', sheet: 'MagMov', id: m.id })), ...cr,
+      ...ds.filter(d => normDoc(d.fattura) === nf).map(d => ({ action: 'upsert', sheet: 'DocForn', row: { ...d, fattura: '' } })), ...ds.flatMap(d => costOps('ddt', d, null, {}).ops)]);
+    toast('Fattura eliminata'); return true;
   }
   function formFat(r, file) {
     const pre = acqPre; acqPre = null;
@@ -6374,7 +6406,7 @@
     const R = faRighe(r), forn = [...new Set(faRows().map(x => String(x.fornitore || '').trim()).filter(Boolean))];
     openSheet(isNew ? (R.length ? 'Fattura letta dall\'IA' : 'Nuova fattura') : 'Modifica fattura', `
       ${R.length && isNew ? `<div class="ai-note">${IC.spark}Dati letti dal documento: controlla prima di salvare (${R.length} righe)</div>` : ''}
-      <div class="f-row"><label class="f"><span>Fornitore</span><input name="fornitore" required list="fa-dl" value="${esc(r.fornitore)}" data-focus placeholder="Es. Lyreco"></label><label class="f"><span>Numero fattura</span><input name="numero" required value="${esc(r.numero)}"></label></div>
+      <div class="f-row"><label class="f"><span>Fornitore</span><input name="fornitore" required list="fa-dl" value="${esc(r.fornitore)}" data-focus placeholder="Es. Edilmateriali Rossi"></label><label class="f"><span>Numero fattura</span><input name="numero" required value="${esc(r.numero)}"></label></div>
       <datalist id="fa-dl">${forn.map(x => `<option value="${esc(x)}">`).join('')}</datalist>
       <div class="f-row"><label class="f"><span>Data</span><input name="data" type="date" required value="${esc(validD(r.data) ? r.data : today())}"></label><label class="f"><span>Scadenza</span><input name="scadenza" type="date" value="${esc(validD(r.scadenza) ? r.scadenza : '')}"></label></div>
       <div class="f-row fa-3"><label class="f"><span>Imponibile €</span><input name="imponibile" inputmode="decimal" value="${esc(fmtIn(r.imponibile))}"></label><label class="f"><span>IVA €</span><input name="imposta" inputmode="decimal" value="${esc(fmtIn(r.imposta))}"></label><label class="f"><span>Totale €</span><input name="totale" inputmode="decimal" value="${esc(fmtIn(r.totale))}" placeholder="calcolato"></label></div>
@@ -6385,10 +6417,11 @@
       ${modOn('magazzino') ? `<div class="acq">${magMulti() ? `<div class="f-row">${magSel(acqMag(r.id), 'mag', 'Magazzino dove entra la merce')}</div>` : magSel('')}<div id="fa-acq"></div>${R.length ? `<button type="button" class="link" data-faacq>Usa le ${R.length} righe lette dalla fattura</button>` : ''}</div>` : ''}`,
       async fd => {
         const row = { ...r, ...Object.fromEntries(fd), imponibile: num(fd.get('imponibile')), imposta: num(fd.get('imposta')), totale: num(fd.get('totale')) || r2(num(fd.get('imponibile')) + num(fd.get('imposta'))), fornitore: String(fd.get('fornitore')).trim(), numero: String(fd.get('numero')).trim() };
+        if (row.imponibile && Math.abs(row.imponibile + row.imposta - row.totale) > .05 && !confirm(`Imponibile + IVA fa ${eur(row.imponibile + row.imposta)}, ma il totale scritto è ${eur(row.totale)}. Salvare lo stesso?`)) return;
         if (row.stato === 'pagata' && !row.pagata) row.pagata = today();
         if (row.stato !== 'pagata') row.pagata = '';
         if (isNew) row.creato = new Date().toISOString();
-        if (isNew && faRows().some(x => fornKey(x.fornitore) === fornKey(row.fornitore) && normDoc(x.numero) === normDoc(row.numero)) && !confirm('Esiste già una fattura con questo fornitore e numero. Salvarla comunque?')) return;
+        { const dp = (isNew || !docSame(r, row)) && faRows().find(x => x.id !== row.id && docSame(x, row)); if (dp && !confirm(`C'è già la fattura n. ${dp.numero} di ${dp.fornitore} del ${dIt(dp.data)}, ${eur(num(dp.totale))}. Salvare anche questa?`)) return; }
         if (file && !isLocal()) { try { busy('Salvo il documento nel tuo Drive…'); row.pdf = await api('uploadDoc', { name: `Fattura ${row.fornitore} ${row.numero} ${row.data}.${file.ext}`.replace(/[\\/]/g, '-'), mime: file.mime, data: file.data }); } catch (e) { busy(); return toast('Documento non salvato: ' + e.message); } busy(); }
         const AL = AQ ? AQ.get() : [], hadM = GX.mov().some(m => m.doc === row.id);
         const mag = AL.length ? magNeed(fd) : ''; if (mag === null) return;
@@ -6397,24 +6430,24 @@
         // DDT collegati: la fattura ne richiama i numeri, ogni DDT indica la fattura
         const LD = GX.dfo().filter(x => lkSel.has(x.id)), lo = [];
         row.ddt = [...lkExtra, ...LD.map(x => x.numero).filter(Boolean)].join(', ');
-        LD.forEach(x => { if (normDoc(x.fattura) !== normDoc(row.numero) || fornKey(x.fornitore) !== fornKey(row.fornitore)) lo.push({ action: 'upsert', sheet: 'DocForn', row: { ...x, fattura: row.numero } }); });
+        LD.forEach(x => { if (normDoc(x.fattura) !== normDoc(row.numero)) lo.push({ action: 'upsert', sheet: 'DocForn', row: { ...x, fattura: row.numero } }); });
         lk0.filter(x => !lkSel.has(x.id) && normDoc(x.fattura) === normDoc(r.numero)).forEach(x => lo.push({ action: 'upsert', sheet: 'DocForn', row: { ...x, fattura: '' } }));
         // v214: righe di costo della fattura (con i DDT collegati i loro costi escono; i DDT scollegati tornano a contare)
         const keep = !isNew && ['fornitore', 'numero', 'data', 'imponibile', 'imposta', 'centro'].every(k => String(r[k] ?? '') === String(row[k] ?? ''));
         const co = costOps('fa', row, isNew ? null : r, { keep }), cx = [];
-        LD.forEach(x => cx.push(...costDel('ddt', x.fornitore, x.numero)));
+        LD.forEach(x => cx.push(...costDel('ddt', x)));
         lk0.filter(x => !lkSel.has(x.id)).forEach(x => cx.push(...costOps('ddt', x, null, {}).ops));
         write([{ action: 'upsert', sheet: 'Fatture', row }, ...mo, ...lo, ...cx, ...co.ops]); if (pre) pvLinkAcq(pre.pv, 'fa', row.id, row.numero);
         if (nxt) setTimeout(() => { if (nxt === 'new') docFornForm(null, { tipo: 'ddt', fornitore: row.fornitore, fattura: row.numero }); else { const dx = GX.dfo().find(x => x.id === nxt); if (dx) docFornForm(dx); } }, 320);
         faP = ''; toast((isNew ? 'Fattura salvata' : 'Fattura aggiornata') + (AL.length ? ` · ${AL.length} prodotti in magazzino${mo.nNew ? ` (${mo.nNew} nuovi)` : ''}` : '') + costMsg(co)); return true;
-      }, isNew ? null : () => { const mv = GX.mov().filter(m => m.doc === r.id), cr = costDel('fa', r.fornitore, r.numero); if (!confirm(`Eliminare questa fattura?${mv.length ? ' I prodotti caricati con la fattura escono dal magazzino.' : ''}${cr.length ? ' Escono anche le ' + cr.length + ' righe di costo create dalla fattura.' : ''}`)) return; write([{ action: 'delete', sheet: 'Fatture', id: r.id }, ...mv.map(m => ({ action: 'delete', sheet: 'MagMov', id: m.id })), ...cr]); toast('Fattura eliminata'); return true; });
+      }, isNew ? null : () => faDelete(r));
     const AQ = modOn('magazzino') ? acqBox($('#fa-acq'), pre ? pre.lines : acqInit(r.id), pre ? 'controlla quantità e prezzi con la fattura: entrano in magazzino quando salvi (se la merce è già entrata con il DDT, togli le righe)' : 'solo la merce arrivata senza DDT: quella del DDT è già in magazzino') : null;
     // DDT collegati: spunta quelli del fornitore, registrane uno nuovo o aprilo
     const lk0 = r.fornitore ? ddtOfFa(r) : [], lkSel = new Set(lk0.map(x => x.id)), lkBox = $('#fa-lnk'), fIn = $('#sheet-form [name=fornitore]');
     const lkExtra = ddtNums(r).filter(x => !lk0.some(d => normDoc(d.numero) === normDoc(x)));
     let nxt = '';
     const drawLk = () => {
-      const fk = fornKey(fIn.value), C = GX.dfo().filter(x => x.tipo === 'ddt' && fk && fornKey(x.fornitore) === fk && (lkSel.has(x.id) || !faOfDdt(x) || faOfDdt(x).id === r.id)).sort((a, b) => String(b.data).localeCompare(String(a.data))).slice(0, 60);
+      const fk = fIn.value.trim(), C = GX.dfo().filter(x => x.tipo === 'ddt' && fk && fornSame(x.fornitore, fk) && (lkSel.has(x.id) || !faOfDdt(x) || faOfDdt(x).id === r.id)).sort((a, b) => String(b.data).localeCompare(String(a.data))).slice(0, 60);
       lkBox.innerHTML = `${lkSel.size ? `<div class="lnk-st"><span class="chip paid">✓ Collegata a ${lkSel.size} DDT</span></div>` : ''}
         ${C.length ? `<div class="lnk-l">${C.map(x => `<div class="lnk-r"><label class="rp-o"><input type="checkbox" data-lkd="${esc(x.id)}"${lkSel.has(x.id) ? ' checked' : ''}><span><b>DDT n. ${esc(x.numero || '—')}</b> <span class="muted small">${esc(dIt(x.data))}${num(x.totale) ? ' · ' + eur(x.totale) : ''} · ${x.file ? 'allegato' : 'da allegare'}</span></span></label><button type="button" class="btn sm ghost" data-lk="${esc(x.id)}">Apri</button></div>`).join('')}</div>` : `<p class="muted small" style="margin:0">${fk ? 'Nessun DDT registrato di questo fornitore.' : 'Scrivi prima il fornitore per vedere i suoi DDT.'}</p>`}
         ${lkExtra.length ? `<p class="muted small" style="margin:0">Richiamati ma non registrati: ${lkExtra.map(esc).join(', ')}</p>` : ''}
@@ -6429,6 +6462,23 @@
     const fab = $('[data-faacq]'); if (fab && AQ) fab.onclick = e => { e.preventDefault(); AQ.set(R.filter(x => x.descrizione).map(x => { const a = artFind(x.codice) || artFind(x.descrizione); return { d: a ? artLbl(a) : String(x.descrizione).trim(), q: num(x.quantita) || 1, c: num(x.prezzo) || '' }; })); fab.remove(); };
     // v111: il documento della fattura (PDF o foto) si allega anche a mano e resta nell'archivio
     adBox($('#fa-doc'), () => file, f => { file = f; }, r.pdf, `Fattura ${r.numero || ''}`);
+    faAuto(isNew);
+  }
+  // v348: IVA, totale e scadenza si propongono da soli (IVA come nell'ultima fattura di quel fornitore, altrimenti 22%; scadenza dal pagamento scritto nella sua scheda). Quello che si scrive a mano resta
+  function faAuto(isNew) {
+    const F = $('#sheet-form'), q = k => F.querySelector(`[name="${k}"]`), au = {}, imp = q('imponibile'), iva = q('imposta'), tt = q('totale'), sc = q('scadenza'), fo = q('fornitore'), dt = q('data');
+    const lib = el => au[el.name] || !el.value.trim(), set = (el, v) => { el.value = v === '' ? '' : fmtIn(r2(v)); au[el.name] = 1; };
+    const aliq = () => { const u = faRows().filter(x => num(x.imponibile) > 0 && fornSame(x.fornitore, fo.value)).sort((a, b) => String(b.data).localeCompare(String(a.data)))[0]; if (!u) return .22; const k = num(u.imposta) / num(u.imponibile); return [0, .04, .05, .1, .22].reduce((b, v) => Math.abs(v - k) < Math.abs(b - k) ? v : b, .22); };
+    const conti = da => {
+      if (da === imp) { if (!imp.value.trim()) { [iva, tt].forEach(e => { if (au[e.name]) set(e, ''); }); return; } if (lib(iva)) { const v = num(imp.value), k = lib(tt) ? -1 : num(tt.value) - v; set(iva, k >= 0 && k <= v * .221 ? k : v * aliq()); } if (lib(tt)) set(tt, num(imp.value) + num(iva.value)); }
+      else if (da === iva) { if (imp.value.trim() && !au.imponibile && lib(tt)) set(tt, num(imp.value) + num(iva.value)); else if (tt.value.trim() && lib(imp)) set(imp, num(tt.value) - num(iva.value)); }
+      else if (!tt.value.trim()) [imp, iva].forEach(e => { if (au[e.name]) set(e, ''); });
+      else if (lib(imp)) { const v = num(tt.value); if (lib(iva)) { const i = r2(v / (1 + aliq())); set(imp, i); set(iva, v - i); } else set(imp, v - num(iva.value)); }
+      else if (lib(iva)) set(iva, num(tt.value) - num(imp.value));
+    };
+    [imp, iva, tt].forEach(el => el.addEventListener('input', () => { au[el.name] = 0; conti(el); }));
+    const scad = () => { const f = fo.value.trim() && (sc.value === '' || au.scadenza) && FOR().find(x => x.pagamento && fMatch(x, fo.value)); if (f && validD(dt.value)) { sc.value = scadDi(dt.value, f.pagamento); au.scadenza = 1; sc.title = `Da «${f.pagamento}», nella scheda del fornitore`; } };
+    sc.addEventListener('input', () => { au.scadenza = 0; }); [fo, dt].forEach(el => el.addEventListener('change', scad)); if (isNew) scad();
   }
   // riquadro «documento allegato»: scegli/fotografa, apri quello salvato, sostituisci
   function adBox(box, getF, setF, savedId, name) {
@@ -6520,7 +6570,7 @@
     try {
       busy('Leggo il file…'); await loadXlsx();
       const wb = XLSX.read(await file.arrayBuffer(), { type: 'array', cellDates: true }); busy();
-      const out = [];
+      const out = []; let doppie = 0;
       wb.SheetNames.forEach(n => {
         const aoa = XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: '' });
         const hi = aoa.findIndex(r => r.some(c => /^fornitore/.test(nh(c))) && r.some(c => /^numero|^nfattura/.test(nh(c))));
@@ -6531,14 +6581,24 @@
         aoa.slice(hi + 1).forEach(r => {
           const fo = String(r[c.f] ?? '').trim(), nu = String(r[c.n] ?? '').trim(); if (!fo || !nu || /^esempio/i.test(String(r[c.no] ?? ''))) return;
           const imp = num(r[c.i]), iv = c.v >= 0 ? num(r[c.v]) : 0, to = c.t >= 0 && r[c.t] !== '' ? num(r[c.t]) : r2(imp + iv);
-          const ex = faRows().find(x => fornKey(x.fornitore) === fornKey(fo) && normDoc(x.numero) === normDoc(nu));
-          out.push({ ...(ex || {}), id: ex ? ex.id : 'fa' + uid() + out.length, fornitore: fo, numero: nu, data: dt(r[c.d]) || today(), scadenza: c.s >= 0 ? dt(r[c.s]) : '', imponibile: imp, imposta: iv, totale: to, centro: c.cc >= 0 ? String(r[c.cc] ?? '').trim() : (ex ? ex.centro : ''), stato: c.st >= 0 && /pagat/i.test(String(r[c.st])) ? 'pagata' : (ex ? ex.stato : 'da pagare'), ddt: c.ddt >= 0 ? String(r[c.ddt] ?? '').trim() : (ex ? ex.ddt : ''), note: c.no >= 0 ? String(r[c.no] ?? '').trim() : (ex ? ex.note : ''), creato: ex ? ex.creato : new Date().toISOString() });
+          const dd = c.d >= 0 ? dt(r[c.d]) : '', ex = faRows().find(x => docSame(x, { fornitore: fo, numero: nu, data: dd }));
+          if (out.some(x => docSame(x, { fornitore: fo, numero: nu, data: dd }) && Math.abs(num(x.totale) - to) < .01)) { doppie++; return; } // la stessa riga ripetuta nel file
+          out.push({ ...(ex || {}), id: ex ? ex.id : 'fa' + uid() + out.length, fornitore: fo, numero: nu, data: dd || (ex ? ex.data : today()), scadenza: c.s >= 0 ? dt(r[c.s]) : '', imponibile: imp, imposta: iv, totale: to, centro: c.cc >= 0 ? String(r[c.cc] ?? '').trim() : (ex ? ex.centro : ''), stato: c.st >= 0 && /pagat/i.test(String(r[c.st])) ? 'pagata' : (ex ? ex.stato : 'da pagare'), ddt: c.ddt >= 0 ? String(r[c.ddt] ?? '').trim() : (ex ? ex.ddt : ''), note: c.no >= 0 ? String(r[c.no] ?? '').trim() : (ex ? ex.note : ''), creato: ex ? ex.creato : new Date().toISOString() });
         });
       });
       if (!out.length) return toast('Nessuna fattura trovata: servono le colonne Fornitore e Numero');
-      const upd = out.filter(x => faRows().some(y => y.id === x.id)).length;
-      if (!confirm(`${out.length} fatture · ${eur(out.reduce((a, r) => a + num(r.totale), 0))}.${upd ? `\n${upd} già presenti verranno aggiornate.` : ''}\nImportare?`)) return;
-      write(out.map(row => ({ action: 'upsert', sheet: 'Fatture', row }))); faP = ''; faAnim = true; render(); toast(`${out.length} fatture importate`);
+      const old = new Map(faRows().map(x => [x.id, x])), upd = out.filter(x => old.has(x.id)).length;
+      // v348: come quelle scritte a mano, le fatture importate entrano nei costi per centro; non se di quel fornitore ci sono già acquisti registrati nello stesso periodo (si conterebbero due volte)
+      const acqM = new Map(); (db.movimenti || []).forEach(m => { if (m.fornitore && !isCostRow(m) && validD(m.data)) { const k = fKey(m.fornitore); if (!acqM.has(k)) acqM.set(k, new Set()); acqM.get(k).add(String(m.data).slice(0, 7)); } });
+      const mesiDi = new Map(), gia = r => { const k = fKey(r.fornitore); if (!mesiDi.has(k)) mesiDi.set(k, [...acqM].filter(([z]) => fornSame(z, k)).flatMap(([, s]) => [...s])); const d = parseD(r.data), M = mesiDi.get(k); return M.includes(ymOf(d)) || M.includes(ymOf(new Date(d.getFullYear(), d.getMonth() - 1, 1))); };
+      const costi = [], salt = []; out.forEach(r => { const o = old.get(r.id), keep = !!o && ['fornitore', 'numero', 'data', 'imponibile', 'imposta', 'centro'].every(k => String(o[k] ?? '') === String(r[k] ?? '')); if (!(o && costRows('fa', o).length) && gia(r)) { salt.push(r); return; } const c = costOps('fa', r, o || null, { keep }); if (c.n) costi.push({ r, c }); else if (c.skip === 'già registrato') salt.push(r); });
+      const nF = n => n === 1 ? '1 fattura' : `${fmtNum(n, 0)} fatture`;
+      openSheet('Importa le fatture', `<p class="pvx-intro"><b>${nF(out.length)}</b> per ${eur(out.reduce((a, r) => a + num(r.totale), 0))}${upd ? ` · ${upd} già ${upd === 1 ? 'presente: viene aggiornata' : 'presenti: vengono aggiornate'}` : ''}${doppie ? ` · ${doppie === 1 ? 'una riga ripetuta' : doppie + ' righe ripetute'} nel file, saltat${doppie === 1 ? 'a' : 'e'}` : ''}.</p>
+        ${costi.length ? `<label class="gx-chk"><input type="checkbox" name="costi" checked> Metti anche nei costi per centro (${nF(costi.length)}, ${eur(costi.reduce((a, x) => a + num(x.r.imponibile), 0))} di imponibile)</label>` : ''}
+        ${salt.length ? `<p class="muted small" style="margin:10px 0 0">${nF(salt.length)} non ${salt.length === 1 ? 'entra' : 'entrano'} nei costi: di quei fornitori ci sono già acquisti registrati nello stesso periodo, e si conterebbero due volte.</p>` : ''}`, fd => {
+        const co = fd.get('costi') ? costi.flatMap(x => x.c.ops) : [];
+        write([...out.map(row => ({ action: 'upsert', sheet: 'Fatture', row })), ...co]); faP = ''; faAnim = true; render(); toast(`${nF(out.length)} ${out.length === 1 ? 'importata' : 'importate'}${co.length ? ` · ${costi.length} anche nei costi` : ''}`); return true;
+      }, null, 'Importa');
     } catch (e) { busy(); toast(e.message); }
   }
   async function exportFat() {
@@ -9206,18 +9266,19 @@
      La fattura crea una riga per ogni riga letta e una riga «altre voci» che porta il totale all'imponibile; il DDT (solo se ha il totale
      e non ha una fattura collegata) crea una riga unica. Con la fattura i costi del DDT collegato escono, così nulla si conta due volte. */
   const COST_N = { fa: 'Da fattura', ddt: 'Da DDT' };
-  const costKey = (forn, n) => fornKey(forn) + '|' + normDoc(n);
   const isCostRow = m => /^Da (fattura|DDT)/.test(String(m.note || ''));
-  const costRows = (k, forn, n) => normDoc(n) ? (db.movimenti || []).filter(m => String(m.note || '').startsWith(COST_N[k]) && costKey(m.fornitore, m.ndoc) === costKey(forn, n)) : [];
-  const costDel = (k, forn, n) => costRows(k, forn, n).map(m => ({ action: 'delete', sheet: 'Movimenti', id: m.id }));
+  const costSame = (m, o) => normDoc(m.ndoc) === normDoc(o.numero) && sameY(m.data, o.data) && fornSame(m.fornitore, o.fornitore); // v348: anche lo stesso anno
+  const costRows = (k, o) => o && normDoc(o.numero) ? (db.movimenti || []).filter(m => String(m.note || '').startsWith(COST_N[k]) && costSame(m, o)) : [];
+  const costDel = (k, o) => costRows(k, o).map(m => ({ action: 'delete', sheet: 'Movimenti', id: m.id }));
   function costOps(k, o, old, opt = {}) {
     const res = { ops: [], n: 0, skip: '' }, nd = String(o.numero || '').trim();
-    if (opt.keep && old && costRows(k, o.fornitore, o.numero).length) { res.skip = 'invariato'; return res; }
-    const gone = [...(old && normDoc(old.numero) ? costRows(k, old.fornitore, old.numero) : []), ...costRows(k, o.fornitore, o.numero)];
+    if (opt.keep && old && costRows(k, o).length) { res.skip = 'invariato'; return res; }
+    const gone = [...costRows(k, old), ...costRows(k, o)];
     [...new Set(gone.map(m => m.id))].forEach(id => res.ops.push({ action: 'delete', sheet: 'Movimenti', id }));
     if (!nd) { res.skip = 'senza numero'; return res; }
     if (k === 'ddt' && opt.hasFa) { res.skip = 'fattura'; return res; }
-    if ((db.movimenti || []).some(m => !isCostRow(m) && costKey(m.fornitore, m.ndoc) === costKey(o.fornitore, nd))) { res.skip = 'già registrato'; return res; }
+    // gli acquisti ci sono già, scritti a mano o importati: con il numero di questo documento oppure con quello dei DDT che la fattura richiama
+    if (k === 'fa' ? (l => l.how === 'documento' && l.rows.some(m => !isCostRow(m) && m.fornitore))(faLink(o)) : (db.movimenti || []).some(m => !isCostRow(m) && costSame(m, o))) { res.skip = 'già registrato'; return res; }
     let L = [], iva = .22;
     if (k === 'fa') {
       const imp = num(o.imponibile);
@@ -9270,8 +9331,9 @@
   const IVE = [22, 10, 5, 4, 0];
   function scadDi(data, pag) {
     const d = parseD(data); if (!d) return data;
-    const n = parseInt((String(pag || '').match(/(\d+)\s*gg/) || [])[1] || '0', 10);
-    d.setDate(d.getDate() + n); if (/f\.?\s*m/i.test(pag || '')) d.setMonth(d.getMonth() + 1, 0);
+    const n = parseInt((String(pag || '').match(/(\d+)\s*gg/) || [])[1] || '0', 10), fm = /f\.?\s*m|fine mese/i.test(pag || '');
+    if (fm && n % 30 === 0) return ymd(new Date(d.getFullYear(), d.getMonth() + n / 30 + 1, 0)); // v348: 30 gg = un mese (dal 31/01 si paga il 28/02, non il 31/03)
+    d.setDate(d.getDate() + n); if (fm) d.setMonth(d.getMonth() + 1, 0);
     return ymd(d);
   }
   const fvLate = f => f.stato !== 'pagata' && validD(f.scadenza) && f.scadenza < today();
@@ -9352,7 +9414,7 @@
     const y = String(new Date().getFullYear()), S = new Map();
     GX.cli().forEach(c => S.set(c.id, { fat: 0, open: 0, ddt: 0, ddtV: 0, nf: 0 }));
     GX.fv().forEach(f => { const x = S.get(f.cliente); if (!x) return; if (String(f.anno) === y) x.fat += ivaDoc(f.imponibile, f.totale); if (f.stato !== 'pagata') x.open += num(f.totale); x.nf++; });
-    GX.ddt().forEach(d => { const x = S.get(d.cliente); if (!x || d.fattura) return; x.ddt++; x.ddtV += docTot(jp(d.righe, []))[ivaOn ? 'tot' : 'imp']; });
+    GX.ddt().forEach(d => { const x = S.get(d.cliente); if (!x || !daFatt(d)) return; x.ddt++; x.ddtV += docTot(jp(d.righe, []))[ivaOn ? 'tot' : 'imp']; });
     return S;
   }
   const pvKey = n => typeof pvCliKey === 'function' ? pvCliKey(n) : nh(n);
@@ -9379,7 +9441,7 @@
     const n = !c; c = c ? { ...c } : { id: uid(), nazione: 'IT', pagamento: PAG[2], creato: today() };
     const f = (k, l, ph = '') => `<label class="f"><span>${l}</span><input name="${k}" value="${esc(c[k] || '')}" placeholder="${esc(ph)}"${k === 'nome' ? ' data-focus required' : ''}></label>`;
     const D = n ? [] : GX.ddt().filter(d => d.cliente === c.id), FV = n ? [] : GX.fv().filter(x => x.cliente === c.id), PV = n ? [] : pvOfCli(c.nome), ric0 = n ? null : cliRic(c.nome);
-    const lk = n ? '' : lkBox('Collegati', [...PV.map(lkPv), ...D.map(d => ({ d: d.data, t: 'DDT', n: 'n. ' + dnum(d), s: d.causale || '', c: d.fattura ? ['paid', 'fatturato'] : ['soon', 'da fatturare'], v: eur(docTot(jp(d.righe, [])).imp), at: `data-pvdoc="ddt|${esc(d.id)}"` })), ...FV.map(x => ({ d: x.data, t: x.tipo === 'TD04' ? 'Nota di credito' : 'Fattura', n: 'n. ' + dnum(x), s: x.scadenza ? 'scade ' + dIt(x.scadenza) : '', c: x.stato === 'pagata' ? ['paid', 'incassata'] : fvLate(x) ? ['late', 'scaduta'] : ['soon', 'da incassare'], v: eur(num(x.totale)), at: `data-pvdoc="fv|${esc(x.id)}"` }))],
+    const lk = n ? '' : lkBox('Collegati', [...PV.map(lkPv), ...D.map(d => ({ d: d.data, t: 'DDT', n: 'n. ' + dnum(d), s: d.causale || '', c: d.fattura ? ['paid', 'fatturato'] : ddtVen(d) ? ['soon', 'da fatturare'] : ['', 'non si fattura'], v: eur(docTot(jp(d.righe, [])).imp), at: `data-pvdoc="ddt|${esc(d.id)}"` })), ...FV.map(x => ({ d: x.data, t: x.tipo === 'TD04' ? 'Nota di credito' : 'Fattura', n: 'n. ' + dnum(x), s: x.scadenza ? 'scade ' + dIt(x.scadenza) : '', c: x.stato === 'pagata' ? ['paid', 'incassata'] : fvLate(x) ? ['late', 'scaduta'] : ['soon', 'da incassare'], v: eur(num(x.totale)), at: `data-pvdoc="fv|${esc(x.id)}"` }))],
       [`<button type="button" class="btn sm" data-lk="pv-cli" data-id="${esc(c.id)}">+ Preventivo</button>`, modOn('vendite') ? `<button type="button" class="btn sm" data-lk="ddt-cli" data-id="${esc(c.id)}">+ DDT</button><button type="button" class="btn sm" data-lk="fv-cli" data-id="${esc(c.id)}">+ Fattura</button>` : '', `<button type="button" class="btn sm" data-lk="an-cli" data-id="${esc(c.id)}">Analisi</button>`, c.email ? `<a class="btn sm" href="mailto:${esc(c.email)}">Scrivi</a>` : '', c.tel ? `<a class="btn sm" href="tel:${esc(String(c.tel).replace(/\s+/g, ''))}">Chiama</a>` : '']);
     openSheet(n ? 'Nuovo cliente' : c.nome, `${f('nome', 'Ragione sociale o nome', 'Es. Rossi S.r.l.')}
       <div class="f-row">${f('piva', 'Partita IVA', '11 cifre')}${f('cf', 'Codice fiscale', 'se diverso dalla P.IVA')}</div>
@@ -9998,7 +10060,7 @@
     const months = [...new Set([...D, ...F].map(x => String(x.data).slice(0, 7)).filter(k => /^\d{4}-\d\d$/.test(k)))].sort();
     if (vnP && !months.includes(vnP)) vnP = '';
     const inP = x => !vnP || String(x.data).slice(0, 7) === vnP, q = nh(vnQ);
-    const openD = D.filter(d => !d.fattura), openV = openD.reduce((s, d) => s + docTot(jp(d.righe, []))[ivaOn ? 'tot' : 'imp'], 0);
+    const openD = D.filter(daFatt), openV = openD.reduce((s, d) => s + docTot(jp(d.righe, []))[ivaOn ? 'tot' : 'imp'], 0);
     const FP = F.filter(inP), toPay = F.filter(f => f.stato !== 'pagata'), late = toPay.filter(fvLate);
     const opts = ['', ...months.slice().reverse()], ix = opts.indexOf(vnP);
     const per = `<div class="gl-month gx-per"><button type="button" class="icon-btn" data-vnp="-1" ${ix >= opts.length - 1 ? 'disabled' : ''} aria-label="Periodo precedente">‹</button><select id="vn-per" aria-label="Periodo">${opts.map(k => `<option value="${k}"${k === vnP ? ' selected' : ''}>${k ? esc(mLabel(k)) : 'Tutto il periodo'}</option>`).join('')}</select><button type="button" class="icon-btn" data-vnp="1" ${ix <= 0 ? 'disabled' : ''} aria-label="Periodo successivo">›</button></div>`;
@@ -10011,7 +10073,7 @@
       h += !D.length ? gxEmpty(GIC.doc, 'Nessun DDT', 'Fai i DDT durante il mese: a fine mese con un clic diventano le fatture dei tuoi clienti, con PDF e file XML.', '<button type="button" class="btn primary" data-gx="ddt-new">+ Crea il primo DDT</button>')
         : `<div class="gx-bar sm"><label class="gx-search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" id="vn-q" placeholder="Cerca numero o cliente…" value="${esc(vnQ)}"></label></div>
         <div class="card gx-list"><table class="gx-tbl"><thead><tr><th>DDT</th><th>Cliente</th><th>Causale</th><th class="r">${ivaOn ? 'Totale' : 'Imponibile'}</th><th>Stato</th><th></th></tr></thead><tbody>
-        ${gxCut(L, 'ddt').map(d => { const T = docTot(jp(d.righe, [])), f = d.fattura && F.find(x => x.id === d.fattura); return `<tr data-ddt="${esc(d.id)}"><td data-l="DDT"><b>n. ${esc(dnum(d))}</b><small>${esc(dIt(d.data))}</small></td><td data-l="Cliente">${esc(cliName(d.cliente))}</td><td data-l="Causale">${esc(d.causale || '')}</td><td class="r" data-l="${ivaOn ? 'Totale' : 'Imponibile'}">${eur(ivaOn ? T.tot : T.imp)}</td><td data-l="Stato">${f ? `<span class="chip paid">Fattura ${esc(dnum(f))}</span>` : '<span class="chip soon">Da fatturare</span>'}</td><td class="r gx-ra"><button type="button" class="btn sm ghost" data-gx="ddt-pdf" data-id="${esc(d.id)}">PDF</button></td></tr>`; }).join('') || '<tr><td colspan="6" class="gx-none">Nessun DDT nel periodo</td></tr>'}
+        ${gxCut(L, 'ddt').map(d => { const T = docTot(jp(d.righe, [])), f = d.fattura && F.find(x => x.id === d.fattura); return `<tr data-ddt="${esc(d.id)}"><td data-l="DDT"><b>n. ${esc(dnum(d))}</b><small>${esc(dIt(d.data))}</small></td><td data-l="Cliente">${esc(cliName(d.cliente))}</td><td data-l="Causale">${esc(d.causale || '')}</td><td class="r" data-l="${ivaOn ? 'Totale' : 'Imponibile'}">${eur(ivaOn ? T.tot : T.imp)}</td><td data-l="Stato">${f ? `<span class="chip paid">Fattura ${esc(dnum(f))}</span>` : ddtVen(d) ? '<span class="chip soon">Da fatturare</span>' : '<span class="chip">Non si fattura</span>'}</td><td class="r gx-ra"><button type="button" class="btn sm ghost" data-gx="ddt-pdf" data-id="${esc(d.id)}">PDF</button></td></tr>`; }).join('') || '<tr><td colspan="6" class="gx-none">Nessun DDT nel periodo</td></tr>'}
         </tbody></table>${gxMore(L, 'ddt')}</div>`;
     } else {
       const L = F.filter(f => inP(f) && (!q || nh([dnum(f), cliName(f.cliente)].join(' ')).includes(q))).sort((a, b) => String(b.data).localeCompare(String(a.data)) || (parseInt(b.numero, 10) || 0) - (parseInt(a.numero, 10) || 0));
@@ -10149,16 +10211,19 @@
     write([{ action: 'delete', sheet: 'Vendite', id: f.id }, ...GX.ddt().filter(d => ids.includes(d.id) || d.fattura === f.id).map(d => ({ action: 'upsert', sheet: 'DDT', row: { ...d, fattura: '' } })), ...GX.mov().filter(m => m.doc === f.id).map(m => ({ action: 'delete', sheet: 'MagMov', id: m.id }))]);
     toast('Fattura eliminata'); return true;
   }
-  // fatture di fine mese: una fattura differita (TD24) per cliente con tutti i suoi DDT del mese
+  // v348: si fatturano solo i DDT di vendita (o senza causale): conto visione, conto lavorazione, riparazioni, omaggi e resi escono con il DDT ma non sono vendite
+  const ddtVen = d => !String(d.causale || '').trim() || /^vendita/i.test(d.causale);
+  const daFatt = d => !d.fattura && ddtVen(d);
+  // fatture di fine mese: una fattura differita (TD24) per cliente con tutti i suoi DDT di vendita del mese
   function fmForm() {
-    const open = GX.ddt().filter(d => !d.fattura);
-    if (!open.length) return toast('Nessun DDT da fatturare');
+    const vend = GX.ddt().filter(daFatt), altri = GX.ddt().filter(d => !d.fattura && !ddtVen(d) && !/^reso/i.test(d.causale)); let open = vend;
+    if (!open.length) return toast(altri.length ? 'Nessun DDT di vendita da fatturare' : 'Nessun DDT da fatturare');
     const months = [...new Set(open.map(d => String(d.data).slice(0, 7)))].sort(), cur = today().slice(0, 7);
     let m = months.filter(k => k < cur).pop() || months[months.length - 1];
     const lastDay = k => { const [yy, mm] = k.split('-').map(Number); return ymd(new Date(yy, mm, 0)); }, minD = v => v > today() ? today() : v;
     const groups = k => [...groupBy(open.filter(d => String(d.data).slice(0, 7) === k), d => d.cliente)].map(([c, L]) => ({ c, L: L.sort((a, b) => String(a.data).localeCompare(String(b.data))), T: docTot(L.flatMap(d => jp(d.righe, []))) })).sort((a, b) => cliName(a.c).localeCompare(cliName(b.c), 'it'));
-    const table = () => { const G = groups(m); return `<table class="gx-tbl gx-fm"><thead><tr><th><input type="checkbox" data-fmall checked aria-label="Tutti"></th><th>Cliente</th><th class="r">DDT</th><th class="r">Imponibile</th><th class="r">Totale</th></tr></thead><tbody>${G.map(g => { const c = cliOf(g.c) || {}; const miss = !c.piva && !c.cf; return `<tr><td><input type="checkbox" data-fmc="${esc(g.c)}" checked></td><td><b>${esc(cliName(g.c))}</b><small>${g.L.map(d => 'n. ' + d.numero).join(', ')}${miss ? ' · <span class="st-warn">senza P.IVA/CF</span>' : ''}</small></td><td class="r">${g.L.length}</td><td class="r">${eur(g.T.imp)}</td><td class="r"><b>${eur(g.T.tot)}</b></td></tr>`; }).join('')}</tbody></table>`; };
-    openSheet('Fatture di fine mese', `<p class="pvx-intro">Una fattura per ogni cliente con tutti i suoi DDT del mese (fattura differita, tipo TD24). I DDT diventano «fatturati».</p>
+    const table = () => { const G = groups(m); return `<table class="gx-tbl gx-fm"><thead><tr><th><input type="checkbox" data-fmall checked aria-label="Tutti"></th><th>Cliente</th><th class="r">DDT</th><th class="r">Imponibile</th><th class="r">Totale</th></tr></thead><tbody>${G.map(g => { const c = cliOf(g.c) || {}; const miss = !c.piva && !c.cf; return `<tr><td><input type="checkbox" data-fmc="${esc(g.c)}" checked></td><td><b>${esc(cliName(g.c))}</b><small>${g.L.map(d => 'n. ' + d.numero).join(', ')}${miss ? ' · <span class="st-warn">senza P.IVA/CF</span>' : ''}</small></td><td class="r">${g.L.length}</td><td class="r">${eur(g.T.imp)}</td><td class="r"><b>${eur(g.T.tot)}</b></td></tr>`; }).join('')}</tbody></table>${(X => X.length ? `<label class="gx-chk"><input type="checkbox" data-fmalt${open === vend ? '' : ' checked'}> Fattura anche ${X.length === 1 ? 'questo DDT che non è una vendita' : `questi ${X.length} DDT che non sono vendite`}: ${esc(X.slice(0, 6).map(d => `n. ${d.numero} ${cliName(d.cliente)} (${String(d.causale).toLowerCase()})`).join(', '))}${X.length > 6 ? '…' : ''}</label>` : '')(altri.filter(d => String(d.data).slice(0, 7) === m))}`; };
+    openSheet('Fatture di fine mese', `<p class="pvx-intro">Una fattura per ogni cliente con tutti i suoi DDT di vendita del mese (fattura differita, tipo TD24). I DDT diventano «fatturati».</p>
       <div class="f-row"><label class="f"><span>Mese dei DDT</span><select name="mese">${months.map(k => `<option value="${k}"${k === m ? ' selected' : ''}>${esc(mLabel(k))} · ${open.filter(d => String(d.data).slice(0, 7) === k).length} DDT</option>`).join('')}</select></label><label class="f"><span>Data delle fatture</span><input name="data" type="date" value="${minD(lastDay(m))}" max="${today()}"></label></div>
       <div class="gx-fmt" id="fm-t">${table()}</div><p class="muted small">Numerazione dalla n. <b id="fm-n">${nextNum(GX.fv(), lastDay(m).slice(0, 4))}</b>/${lastDay(m).slice(0, 4)} in ordine alfabetico di cliente.</p>`, fd => {
       const data = String(fd.get('data') || minD(lastDay(m))), anno = data.slice(0, 4), sel = $$('[data-fmc]').filter(x => x.checked).map(x => x.dataset.fmc);
@@ -10175,8 +10240,11 @@
     }, null, 'Crea le fatture');
     $('#sheet-form').classList.add('wide');
     const body = $('#sheet-body');
-    body.querySelector('[name=mese]').onchange = e => { m = e.target.value; body.querySelector('[name=data]').value = minD(lastDay(m)); $('#fm-t').innerHTML = table(); $('#fm-n').textContent = nextNum(GX.fv(), lastDay(m).slice(0, 4)); };
-    body.addEventListener('change', e => { if (e.target.matches('[data-fmall]')) $$('[data-fmc]').forEach(x => { x.checked = e.target.checked; }); });
+    body.querySelector('[name=mese]').onchange = e => { m = e.target.value; open = vend; body.querySelector('[name=data]').value = minD(lastDay(m)); $('#fm-t').innerHTML = table(); $('#fm-n').textContent = nextNum(GX.fv(), lastDay(m).slice(0, 4)); };
+    $('#fm-t').onchange = e => {
+      if (e.target.matches('[data-fmall]')) $$('[data-fmc]').forEach(x => { x.checked = e.target.checked; });
+      if (e.target.matches('[data-fmalt]')) { const no = new Set($$('[data-fmc]').filter(x => !x.checked).map(x => x.dataset.fmc)); open = e.target.checked ? [...vend, ...altri.filter(d => String(d.data).slice(0, 7) === m)] : vend; $('#fm-t').innerHTML = table(); $$('[data-fmc]').forEach(x => { if (no.has(x.dataset.fmc)) x.checked = false; }); }
+    };
   }
 
   /* ---------- PDF di DDT e fatture ---------- */
@@ -10866,6 +10934,7 @@
       const o = { ...d, fornitore: String(fd.get('fornitore') || '').trim(), numero: String(fd.get('numero') || '').trim(), data: String(fd.get('data') || today()), fattura: d.tipo === 'ddt' ? (lkF ? String(lkF.numero || '') : '') : d.fattura || '', note: String(fd.get('note') || '').trim() };
       const tt = String(fd.get('totale') || '').trim(); o.totale = tt === '' ? '' : num(tt);
       if (!o.fornitore) { toast('Scrivi il fornitore'); return; }
+      { const dp = (n || !docSame(d0, o)) && GX.dfo().find(x => x.id !== o.id && (x.tipo || 'altro') === o.tipo && docSame(x, o)); if (dp && !confirm(`Nell'archivio c'è già ${o.tipo === 'ddt' ? 'il DDT' : 'il documento'} n. ${dp.numero} di ${dp.fornitore} del ${dIt(dp.data)}. Salvare anche questo?`)) return; }
       if (file && !isLocal()) {
         try { busy('Salvo il documento nel tuo Drive…'); o.file = await api('uploadDoc', { name: `${(DF_T[o.tipo] || DF_T.altro)[0]} ${o.fornitore} ${o.numero} ${o.data}.${file.ext}`.replace(/[\\/]/g, '-').replace(/\s+/g, ' '), mime: file.mime, data: file.data }); o.nomeFile = file.name; o.mime = file.mime; }
         catch (e) { busy(); toast('Documento non salvato: ' + e.message); return; }
@@ -10878,11 +10947,11 @@
       if (f0 && (!lkF || f0.id !== lkF.id)) { const old0 = normDoc(d0.numero); lo.push({ action: 'upsert', sheet: 'Fatture', row: { ...f0, ddt: ddtNums(f0).filter(x => normDoc(x) !== old0).join(', ') } }); }
       // v214: costo del DDT (solo se ha il totale e non ha una fattura collegata, che porta già i suoi costi)
       const keepC = !!d0 && ['fornitore', 'numero', 'data', 'totale'].every(k => String(d0[k] ?? '') === String(o[k] ?? '')) && !!lkF === !!f0;
-      const co = o.tipo === 'ddt' ? costOps('ddt', o, d0, { hasFa: !!lkF, keep: keepC }) : { ops: d0 ? costDel('ddt', d0.fornitore, d0.numero) : [], n: 0, skip: '' };
+      const co = o.tipo === 'ddt' ? costOps('ddt', o, d0, { hasFa: !!lkF, keep: keepC }) : { ops: d0 ? costDel('ddt', d0) : [], n: 0, skip: '' };
       write([{ action: 'upsert', sheet: 'DocForn', row: o }, ...mo, ...lo, ...co.ops]); if (pre) pvLinkAcq(pre.pv, 'df', o.id, o.numero); toast((n ? 'DDT registrato' : 'Documento aggiornato') + (lkF && o.tipo === 'ddt' ? ' · collegato alla fattura' : '') + (AL.length ? ` · ${AL.length} prodotti in magazzino${mo.nNew ? ` (${mo.nNew} nuovi)` : ''}` : '') + costMsg(co));
       if (nxt) { const nx = nxt, fid = lkF && lkF.id; setTimeout(() => { if (nx === 'new') formFat({ fornitore: o.fornitore, ddt: o.numero, data: today() }); else { const fx = faRows().find(x => x.id === fid); if (fx) formFat(fx); } }, 320); }
       return true;
-    }, n ? null : () => { const mv = GX.mov().filter(m => m.doc === d.id), cr = costDel('ddt', d.fornitore, d.numero); if (!confirm(`Togliere questo documento dall'archivio? Il file resta nel tuo Google Drive.${mv.length ? ' I prodotti caricati con questo documento escono dal magazzino.' : ''}${cr.length ? ' Esce anche la riga di costo creata dal DDT.' : ''}`)) return; write([{ action: 'delete', sheet: 'DocForn', id: d.id }, ...mv.map(m => ({ action: 'delete', sheet: 'MagMov', id: m.id })), ...cr]); toast('Documento tolto dall\'archivio'); return true; }, n ? 'Archivia' : 'Salva');
+    }, n ? null : () => { const mv = GX.mov().filter(m => m.doc === d.id), cr = costDel('ddt', d); if (!confirm(`Togliere questo documento dall'archivio? Il file resta nel tuo Google Drive.${mv.length ? ' I prodotti caricati con questo documento escono dal magazzino.' : ''}${cr.length ? ' Esce anche la riga di costo creata dal DDT.' : ''}`)) return; write([{ action: 'delete', sheet: 'DocForn', id: d.id }, ...mv.map(m => ({ action: 'delete', sheet: 'MagMov', id: m.id })), ...cr]); toast('Documento tolto dall\'archivio'); return true; }, n ? 'Archivia' : 'Salva');
     const AQ = modOn('magazzino') ? acqBox($('#df-acq'), pre ? pre.lines : acqInit(d.id), pre ? 'controlla quantità e prezzi con il documento arrivato: entrano in magazzino quando salvi' : '') : null;
     $('#sheet-form').classList.add('wide');
     // fattura collegata: scegli tra quelle del fornitore, registrala adesso o aprila
@@ -10891,7 +10960,7 @@
     const drawLk = () => {
       if (!lkBox) return;
       if (lkF) { lkBox.innerHTML = `<div class="lnk-ok"><span class="chip paid">✓ Collegati</span><span class="lnk-t"><b>Fattura n. ${esc(lkF.numero || '—')}</b><small>${esc(dIt(lkF.data))}${num(lkF.totale) ? ' · ' + eur(lkF.totale) : ''}${lkF.pdf ? ' · allegata' : ' · da allegare'}</small></span><button type="button" class="btn sm" data-lk="open">Apri</button><button type="button" class="btn sm ghost" data-lk="un">Scollega</button></div>`; return; }
-      const fk = fornKey(fIn.value), C = faRows().filter(f => fk && fornKey(f.fornitore) === fk).sort((a, b) => String(b.data).localeCompare(String(a.data))).slice(0, 80);
+      const fk = fIn.value.trim(), C = faRows().filter(f => fk && fornSame(f.fornitore, fk)).sort((a, b) => String(b.data).localeCompare(String(a.data))).slice(0, 80);
       lkBox.innerHTML = `<div class="lnk-no"><select data-lk="sel"><option value="">${fk ? (C.length ? 'Non ancora arrivata' : 'Nessuna fattura di questo fornitore') : 'Scrivi prima il fornitore'}</option>${C.map(f => `<option value="${esc(f.id)}">n. ${esc(f.numero || '—')} · ${esc(dIt(f.data))}${num(f.totale) ? ' · ' + eur(f.totale) : ''}</option>`).join('')}</select><button type="button" class="btn sm" data-lk="new">+ Registra la fattura</button></div>`;
     };
     if (lkBox) {
@@ -10918,7 +10987,7 @@
   }
   const fKey = memo(s => String(s || '').toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\b(S\.?R\.?L\.?S?|S\.?P\.?A\.?|S\.?N\.?C\.?|S\.?A\.?S\.?|SRL|SPA|SNC|SAS|ITALIA)\b/g, ' ').replace(/[^A-Z0-9]+/g, ' ').trim());
   const fK1 = memo(s => fKey(s).split(' ')[0]);
-  const fMatch = (f, name) => { const a = fKey(f.nome), b = fKey(name); if (!a || !b) return false; if (a === b) return true; const x = fK1(f.nome); return x.length >= 4 && x === fK1(name); };
+  const fMatch = (f, name) => fornSame(f.nome, name);
   const fCat = f => Object.entries(PV_SUP).find(([, v]) => fMatch({ nome: v.n }, f.nome));
   function fornStats() {
     const y = String(new Date().getFullYear()), L = FOR(), S = new Map(L.map(f => [f.id, { spesa: 0, righe: 0, ultimo: '', open: 0, late: 0, nf: 0 }]));
