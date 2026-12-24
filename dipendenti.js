@@ -53,7 +53,9 @@
   const owner = () => C.isOwner();
   const dipOf = id => DIP().find(d => String(d.id) === String(id));
   const active = () => DIP().filter(d => d.stato !== 'cessato');
-  const workday = s => { const g = parseD(s).getDay(); return set().giorni >= 6 ? g !== 0 : g !== 0 && g !== 6; };
+  const O = window.CDC_ORE; // v349: feste, turni e saldi in ore.js (gli stessi conti dell'app Presenze e della Dashboard)
+  const workday = s => O.lavorativo(s, set());
+  const festa = s => O.festa(s, set());
   const dailyMin = d => (N(d.ore) || 40) / (set().giorni >= 6 ? 6 : 5) * 60;
   /* giornata standard: orari modificabili (Impostazioni › Giornata standard, o dal modulo timbrature) */
   const STD0 = { in: '08:30', pausa: '12:30', rientro: '13:30', out: '17:30' };
@@ -66,48 +68,35 @@
     if (pl && h > 300) { L.push(['pausa', p], ['rientro', r]); if (Math.abs(o - a - pl - h) > 1) o = a + h + pl; } else o = a + h; // chi lavora meno ore (part-time) esce prima, senza pausa se la giornata è breve
     L.push(['out', o]); return L.map(([tipo, m]) => ({ tipo, ora: hhmm(m), nota: '' }));
   }
-  // v129: indici ricostruiti una volta per disegno — timbrature per dipendente e giorno, assenze per dipendente, ore già calcolate
-  let IX = null, AX = null, WK = new Map();
-  const reIndex = () => { IX = null; AX = null; WK = new Map(); };
-  function ix() {
-    if (IX) return IX; IX = new Map();
-    PRE().forEach(p => { const k = p.dip + '|' + String(p.data).slice(0, 10); let a = IX.get(k); if (!a) IX.set(k, a = []); a.push(p); });
-    IX.forEach(a => a.sort((x, y) => String(x.ora).localeCompare(String(y.ora)))); return IX;
+  // turni di ogni dipendente (Map giorno → ore, pausa, timbrature), rifatti quando cambiano i dati o passa un minuto; assenze per dipendente
+  let AX = null, PX = null, TX = new Map(), ixV = '';
+  const adesso = () => { const n = new Date(); return { oggi: today(), min: n.getHours() * 60 + n.getMinutes() }; };
+  const reIndex = () => { AX = null; const v = `${C.dv ? C.dv() : Math.random()}|${Math.floor(Date.now() / 60000)}`; if (v !== ixV) { ixV = v; PX = null; TX = new Map(); } };
+  function turniDi(id) {
+    id = String(id); let t = TX.get(id); if (t) return t;
+    if (!PX) { PX = new Map(); PRE().forEach(p => { const k = String(p.dip); let a = PX.get(k); if (!a) PX.set(k, a = []); a.push(p); }); }
+    TX.set(id, t = O.turni(PX.get(id) || [], adesso())); return t;
   }
-  const punches = (id, day) => ix().get(id + '|' + day) || [];
-  // ore lavorate in un giorno: da entrata/rientro a pausa/uscita; se manca l'uscita e il giorno è oggi conta fino a adesso
-  function work(id, day) {
-    const wk = id + '|' + day; if (day !== today() && WK.has(wk)) return WK.get(wk); const r = work0(id, day); if (day !== today()) WK.set(wk, r); return r;
-  }
-  function work0(id, day) {
-    const L = punches(id, day); let m = 0, st = null, open = false, pause = 0, pst = null;
-    L.forEach(p => { const t = tmin(p.ora); if (p.tipo === 'in' || p.tipo === 'rientro') { if (pst != null) { pause += t - pst; pst = null; } st = t; } else if (p.tipo === 'pausa' || p.tipo === 'out') { if (st != null) { m += t - st; st = null; } if (p.tipo === 'pausa') pst = t; } });
-    if (st != null) { if (day === today()) { const n = new Date(); m += n.getHours() * 60 + n.getMinutes() - st; } open = true; }
-    const last = L.length ? L[L.length - 1].tipo : '';
-    return { min: Math.max(0, m), pause, L, last, open, anom: open && day < today(), first: L.find(p => p.tipo === 'in'), end: [...L].reverse().find(p => p.tipo === 'out') };
-  }
+  const VUOTO = { min: 0, pause: 0, L: [], last: '', open: false, anom: false };
+  // ore di un giorno: quelle del turno cominciato quel giorno, anche se finisce il giorno dopo
+  const work = (id, day) => turniDi(id).get(day) || VUOTO;
+  const punches = (id, day) => work(id, day).L;
+  const oraT = (p, day) => String(p.ora).slice(0, 5) + (String(p.data).slice(0, 10) > day ? ' (+1)' : ''); // (+1) = il giorno dopo
   const absOn = (id, day) => { if (!AX) { AX = new Map(); ASSE().forEach(a => { if (a.stato !== 'approvata' && a.stato !== 'comunicata') return; const k = String(a.dip); if (!AX.has(k)) AX.set(k, []); AX.get(k).push(a); }); } return (AX.get(String(id)) || []).find(a => a.dal <= day && (a.al || a.dal) >= day); };
   function now(d) {
-    const w = work(d.id, today()), a = absOn(d.id, today());
-    if (w.last === 'in' || w.last === 'rientro') return { k: 'in', t: `Presente dalle ${String((w.first || w.L[0]).ora).slice(0, 5)}`, c: 'paid' };
+    const w0 = work(d.id, today()), y = w0.L.length ? null : work(d.id, addD(today(), -1)), w = y && y.corso ? y : w0, a = absOn(d.id, today()); // il turno di ieri notte può essere ancora in corso
+    if (w.last === 'in' || w.last === 'rientro') return { k: 'in', t: `Presente dalle ${String((w.first || w.L[0]).ora).slice(0, 5)}${w === w0 ? '' : ' di ieri'}`, c: 'paid' };
     if (w.last === 'pausa') return { k: 'pausa', t: `In pausa dalle ${String(w.L[w.L.length - 1].ora).slice(0, 5)}`, c: 'soon' };
     if (w.last === 'out') return { k: 'out', t: `Uscito alle ${String(w.end.ora).slice(0, 5)}`, c: '' };
     if (a) return { k: 'ass', t: ASS[a.tipo] ? ASS[a.tipo][0] : 'Assente', c: 'ass' };
-    if (!workday(today())) return { k: 'riposo', t: 'Riposo', c: '' };
+    if (!workday(today())) return { k: 'riposo', t: festa(today()) || 'Riposo', c: '' };
     return { k: 'no', t: 'Non ha timbrato', c: 'late' };
   }
-  const workDays = (dal, al) => { let n = 0; for (let d = dal; d <= al; d = addD(d, 1)) if (workday(d)) n++; return n; };
-  // saldo ferie e permessi dell'anno: spettanti in proporzione ai mesi dall'assunzione
-  function saldo(d, y = String(new Date().getFullYear())) {
-    const ass = validD(d.assunzione) && d.assunzione.slice(0, 4) === y ? parseD(d.assunzione) : null, k = ass ? (12 - ass.getMonth()) / 12 : 1;
-    const fs = Math.round(N(d.ferie || 26) * k * 10) / 10, ps = Math.round(N(d.permessi || 32) * k * 10) / 10;
-    const A = ASSE().filter(a => String(a.dip) === String(d.id) && String(a.dal).slice(0, 4) === y);
-    const fg = A.filter(a => a.tipo === 'ferie' && a.stato === 'approvata').reduce((s, a) => s + workDays(a.dal, a.al || a.dal), 0);
-    const fa = A.filter(a => a.tipo === 'ferie' && a.stato === 'attesa').reduce((s, a) => s + workDays(a.dal, a.al || a.dal), 0);
-    const pg = A.filter(a => a.tipo === 'permesso' && a.stato === 'approvata').reduce((s, a) => s + N(a.ore), 0);
-    const mg = A.filter(a => a.tipo === 'malattia').reduce((s, a) => s + workDays(a.dal, a.al || a.dal), 0);
-    return { fs, fg, fa, fr: Math.round((fs - fg) * 10) / 10, ps, pg, pr: Math.round((ps - pg) * 10) / 10, mg };
-  }
+  const workDays = (dal, al) => O.giorniLav(dal, al, set());
+  // saldo ferie e permessi dell'anno: spettanti in proporzione ai mesi dall'assunzione, più il residuo dell'anno prima (Config «pzRes» = { dipendente: { anno: { f: giorni, p: ore } } })
+  const residuo = (id, y) => ((C.cfg('pzRes') || {})[String(id)] || {})[String(y)] || null;
+  const saldo = (d, y = String(new Date().getFullYear())) => O.saldo(d, ASSE().filter(a => String(a.dip) === String(d.id)), y, set(), residuo(d.id, y));
+  const g1 = v => C.fmtNum(v, 1).replace(/,0$/, '');
   function month(d, mk) {
     const [y, m] = mk.split('-').map(Number), last = new Date(y, m, 0).getDate(), days = [];
     let tot = 0, gl = 0, extra = 0, an = 0;
@@ -179,10 +168,10 @@
 
   // ---- Presenze (giorno e mese) ----
   const AXS = 6 * 60, AXE = 22 * 60;
-  function bar(w) {
+  function bar(w, day) {
     const seg = []; let st = null;
-    w.L.forEach(p => { const t = tmin(p.ora); if (p.tipo === 'in' || p.tipo === 'rientro') st = t; else if (st != null) { seg.push([st, t]); st = null; } });
-    if (st != null) seg.push([st, w.open && !w.anom ? (() => { const n = new Date(); return n.getHours() * 60 + n.getMinutes(); })() : st + 5, true]);
+    w.L.forEach(p => { const t = tmin(p.ora) + (String(p.data).slice(0, 10) > day ? 1440 : 0); if (p.tipo === 'in' || p.tipo === 'rientro') st = t; else if (st != null) { seg.push([st, t]); st = null; } });
+    if (st != null) seg.push([st, w.open && !w.anom ? (() => { const n = new Date(); return n.getHours() * 60 + n.getMinutes() + (day < today() ? 1440 : 0); })() : st + 5, true]);
     const pct = t => Math.max(0, Math.min(100, (t - AXS) / (AXE - AXS) * 100));
     return `<div class="dp-bar2">${seg.map(([a, b, o]) => `<i class="${o ? 'open' : ''}" style="left:${pct(a).toFixed(2)}%;width:${Math.max(.6, pct(b) - pct(a)).toFixed(2)}%"></i>`).join('')}</div>`;
   }
@@ -198,9 +187,9 @@
       const ticks = [6, 8, 10, 12, 14, 16, 18, 20, 22];
       return `<div class="card dp-pc">${head}
         <div class="dp-tw"><table class="dp-t dp-day"><thead><tr><th>Dipendente</th><th>Entrata</th><th>Uscita</th><th class="r">Pausa</th><th class="r">Ore</th><th class="dp-axh"><div class="dp-ax">${ticks.map(h => `<span style="left:${((h * 60 - AXS) / (AXE - AXS) * 100).toFixed(2)}%">${h}</span>`).join('')}</div></th>${canW() ? '<th></th>' : ''}</tr></thead><tbody>
-        ${rows.map(({ d, w, a }) => `<tr><td><div class="dp-who">${av(d, 'sm')}<span><b>${esc(nameOf(d))}</b><small>${a ? esc(ASS[a.tipo][0]) : w.anom ? '<em class="dp-an">manca l\'uscita</em>' : w.L.length ? w.L.map(p => `${String(p.ora).slice(0, 5)} ${TIPI[p.tipo] ? TIPI[p.tipo].toLowerCase() : p.tipo}${p.fonte === 'manuale' ? '*' : ''}`).join(' · ') : workday(S.day) ? 'nessuna timbratura' : 'riposo'}</small></span></div></td>
-          <td class="num">${w.first ? String(w.first.ora).slice(0, 5) : '—'}</td><td class="num">${w.end ? String(w.end.ora).slice(0, 5) : w.open && !w.anom ? '<span class="chip paid">in corso</span>' : '—'}</td>
-          <td class="r num">${w.pause ? hm(w.pause) : '—'}</td><td class="r num"><b>${w.min ? hm(w.min) : '—'}</b></td><td class="dp-axc">${a && !w.L.length ? `<div class="dp-bar2 abs"><span>${esc(ASS[a.tipo][0])}</span></div>` : bar(w)}</td>
+        ${rows.map(({ d, w, a }) => `<tr><td><div class="dp-who">${av(d, 'sm')}<span><b>${esc(nameOf(d))}</b><small>${a ? esc(ASS[a.tipo][0]) : w.anom ? '<em class="dp-an">manca l\'uscita</em>' : w.L.length ? w.L.map(p => `${oraT(p, S.day)} ${TIPI[p.tipo] ? TIPI[p.tipo].toLowerCase() : p.tipo}${p.fonte === 'manuale' ? '*' : ''}`).join(' · ') : workday(S.day) ? 'nessuna timbratura' : esc(festa(S.day) || 'riposo')}</small></span></div></td>
+          <td class="num">${w.first ? String(w.first.ora).slice(0, 5) : '—'}</td><td class="num">${w.end ? oraT(w.end, S.day) : w.open && !w.anom ? '<span class="chip paid">in corso</span>' : '—'}</td>
+          <td class="r num">${w.pause ? hm(w.pause) : '—'}</td><td class="r num"><b>${w.min ? hm(w.min) : '—'}</b></td><td class="dp-axc">${a && !w.L.length ? `<div class="dp-bar2 abs"><span>${esc(ASS[a.tipo][0])}</span></div>` : bar(w, S.day)}</td>
           ${canW() ? `<td class="dp-go"><button type="button" class="btn sm" data-dp="fix:${esc(d.id)}:${S.day}">Correggi</button></td>` : ''}</tr>`).join('')}
         </tbody></table></div><p class="muted small dp-note">* timbratura inserita o corretta a mano</p></div>`;
     }
@@ -208,7 +197,7 @@
     return `<div class="card dp-pc">${head}
       <div class="dp-tw dp-mw"><table class="dp-t dp-mon"><thead><tr><th class="dp-stk">Dipendente</th><th class="r dp-mt">Ore</th><th class="r dp-mt">Gg</th><th class="r dp-mt dp-mt2">Straord.</th>${Array.from({ length: last }, (_, i) => { const day = `${S.mon}-${pad(i + 1)}`; return `<th class="c${workday(day) ? '' : ' we'}${day === today() ? ' td' : ''}"><span>${GG[parseD(day).getDay()][0].toUpperCase()}</span>${i + 1}</th>`; }).join('')}</tr></thead><tbody>
       ${Ms.map(({ d, M }) => `<tr><td class="dp-stk"><div class="dp-who">${av(d, 'sm')}<span><b>${esc(nameOf(d))}</b>${M.an ? `<small class="dp-an">${M.an} ${M.an === 1 ? 'uscita mancante' : 'uscite mancanti'}</small>` : ''}</span></div></td><td class="r num dp-mt"><b>${hm(M.tot)}</b></td><td class="r num dp-mt">${M.gl}</td><td class="r num dp-mt dp-mt2">${M.extra >= 30 ? hm(M.extra) : '—'}</td>
-        ${M.days.map(x => `<td class="c${workday(x.day) ? '' : ' we'}${x.day === today() ? ' td' : ''}${x.w.anom ? ' an' : ''}${canW() ? ' ed' : ''}"${canW() ? ` data-dp="fix:${esc(d.id)}:${x.day}"` : ''} title="${esc(C.dIt(x.day))}${x.w.min ? ' · ' + hm(x.w.min) : ''}${x.a ? ' · ' + ASS[x.a.tipo][0] : ''}">${x.w.min ? `<b>${hDec(x.w.min)}</b>` : x.a ? `<em class="dp-al ${x.a.tipo}">${ASS[x.a.tipo][1]}</em>` : x.w.anom ? '<em class="dp-al an">!</em>' : ''}</td>`).join('')}</tr>`).join('')}
+        ${M.days.map(x => `<td class="c${workday(x.day) ? '' : ' we'}${x.day === today() ? ' td' : ''}${x.w.anom ? ' an' : ''}${canW() ? ' ed' : ''}"${canW() ? ` data-dp="fix:${esc(d.id)}:${x.day}"` : ''} title="${esc(C.dIt(x.day))}${festa(x.day) ? ' · ' + esc(festa(x.day)) : ''}${x.w.min ? ' · ' + hm(x.w.min) : ''}${x.a ? ' · ' + ASS[x.a.tipo][0] : ''}">${x.w.min ? `<b>${hDec(x.w.min)}</b>` : x.a ? `<em class="dp-al ${x.a.tipo}">${ASS[x.a.tipo][1]}</em>` : x.w.anom ? '<em class="dp-al an">!</em>' : ''}</td>`).join('')}</tr>`).join('')}
       </tbody></table></div>
       <div class="dp-leg"><span><em class="dp-al ferie">F</em>Ferie</span><span><em class="dp-al permesso">P</em>Permesso</span><span><em class="dp-al malattia">M</em>Malattia</span><span><em class="dp-al an">!</em>Uscita mancante</span><span>Ore in decimali · straordinari oltre ${hDec(A.length ? dailyMin(A[0]) : 480)} h al giorno</span></div></div>`;
   }
@@ -223,12 +212,13 @@
     const P = ASSE().filter(a => a.stato === 'attesa').sort((a, b) => String(a.dal).localeCompare(String(b.dal)));
     const F = ASSE().filter(a => a.stato !== 'attesa' && a.stato !== 'rifiutata' && (a.al || a.dal) >= today()).sort((a, b) => String(a.dal).localeCompare(String(b.dal)));
     const R = ASSE().filter(a => a.stato !== 'attesa' && !F.includes(a)).sort((a, b) => String(b.dal).localeCompare(String(a.dal))).slice(0, 12);
-    const y = String(new Date().getFullYear());
+    const y = String(S.sy || new Date().getFullYear()), HR = active().some(d => residuo(d.id, y));
     return `<div class="dp-two"><div class="card"><div class="card-h"><h3>Da approvare</h3>${canW() ? `<button type="button" class="btn sm" data-dp="anew">${svg('plus')}Inserisci assenza</button>` : ''}</div>${P.length ? P.map(a => reqRow(a)).join('') : '<div class="empty">Nessuna richiesta in attesa</div>'}</div>
       <div class="card"><div class="card-h"><h3>Prossime assenze</h3></div>${F.length ? F.map(a => reqRow(a)).join('') : '<div class="empty">Nessuna assenza in programma</div>'}</div></div>
-      <div class="card"><div class="card-h"><h3>Saldo ${y}</h3><span class="muted small">ferie in giorni lavorativi · permessi in ore · spettanti in proporzione all'assunzione</span></div>
+      <div class="card"><div class="card-h dp-sah"><div class="dp-nav"><button type="button" class="icon-btn" data-dp="sy:-1" aria-label="Anno prima">‹</button><h3>Saldo ${y}</h3><button type="button" class="icon-btn" data-dp="sy:1" aria-label="Anno dopo"${+y > new Date().getFullYear() ? ' disabled' : ''}>›</button></div>${canW() ? `<button type="button" class="btn sm" data-dp="res:${y}">${HR ? 'Residui' : 'Aggiungi i residui'} del ${+y - 1}</button>` : ''}</div>
+      <p class="muted small" style="margin:-4px 0 10px">Ferie in giorni lavorativi, senza i festivi · permessi in ore · spettanti in proporzione all'assunzione${HR ? `, più i residui del ${+y - 1}` : ''}</p>
       <div class="dp-tw"><table class="dp-t"><thead><tr><th>Dipendente</th><th class="r">Ferie spettanti</th><th class="r">Godute</th><th class="r">In attesa</th><th class="r">Residue</th><th class="r">Permessi residui</th><th class="r">Malattia</th></tr></thead><tbody>
-      ${active().sort((a, b) => nameOf(a).localeCompare(nameOf(b), 'it')).map(d => { const s = saldo(d, y); return `<tr data-dp="open:${esc(d.id)}:ferie"><td><div class="dp-who">${av(d, 'sm')}<b>${esc(nameOf(d))}</b></div></td><td class="r num">${C.fmtNum(s.fs, 1).replace(/,0$/, '')}</td><td class="r num">${s.fg}</td><td class="r num">${s.fa || '—'}</td><td class="r num"><b class="${s.fr < 0 ? 'dp-neg' : ''}">${C.fmtNum(s.fr, 1).replace(/,0$/, '')}</b></td><td class="r num">${C.fmtNum(s.pr, 1).replace(/,0$/, '')} h</td><td class="r num">${s.mg ? s.mg + ' gg' : '—'}</td></tr>`; }).join('')}
+      ${active().sort((a, b) => nameOf(a).localeCompare(nameOf(b), 'it')).map(d => { const s = saldo(d, y); return `<tr data-dp="open:${esc(d.id)}:ferie"><td><div class="dp-who">${av(d, 'sm')}<b>${esc(nameOf(d))}</b></div></td><td class="r num">${g1(s.fs)}${s.pf ? `<small class="muted"> (${g1(s.anno)} + ${g1(s.pf)})</small>` : ''}</td><td class="r num">${s.fg}</td><td class="r num">${s.fa || '—'}</td><td class="r num"><b class="${s.fr < 0 ? 'dp-neg' : ''}">${C.fmtNum(s.fr, 1).replace(/,0$/, '')}</b></td><td class="r num">${C.fmtNum(s.pr, 1).replace(/,0$/, '')} h</td><td class="r num">${s.mg ? s.mg + ' gg' : '—'}</td></tr>`; }).join('')}
       </tbody></table></div></div>
       ${R.length ? `<div class="card"><div class="card-h"><h3>Storico</h3></div>${R.map(a => reqRow(a)).join('')}</div>` : ''}`;
   }
@@ -285,12 +275,12 @@
     const M = month(d, S.pvMon);
     return `<div class="card"><div class="dp-ph"><div class="dp-nav"><button type="button" class="icon-btn" data-dp="pvprev">‹</button><b>${esc(mLbl(S.pvMon))}</b><button type="button" class="icon-btn" data-dp="pvnext"${S.pvMon >= today().slice(0, 7) ? ' disabled' : ''}>›</button></div><span class="muted small">${hm(M.tot)} in ${M.gl} ${M.gl === 1 ? 'giorno' : 'giorni'}${M.extra >= 30 ? ` · ${hm(M.extra)} di straordinario` : ''}</span></div>
       <div class="dp-days">${M.days.filter(x => x.day <= today()).reverse().map(x => `<div class="dp-dr${workday(x.day) ? '' : ' we'}${x.w.anom ? ' an' : ''}"><span class="dp-dd"><b>${parseD(x.day).getDate()}</b>${GG[parseD(x.day).getDay()]}</span>
-        <span class="dp-dl">${x.w.L.length ? x.w.L.map(p => `<span class="dp-pu ${esc(p.tipo)}">${String(p.ora).slice(0, 5)} ${esc((TIPI[p.tipo] || p.tipo).toLowerCase())}${p.fonte === 'manuale' ? '*' : ''}</span>`).join('') : x.a ? `<span class="chip">${esc(ASS[x.a.tipo][0])}</span>` : `<span class="muted small">${workday(x.day) ? 'nessuna timbratura' : 'riposo'}</span>`}${x.w.anom ? '<em class="dp-an">manca l\'uscita</em>' : ''}</span>
+        <span class="dp-dl">${x.w.L.length ? x.w.L.map(p => `<span class="dp-pu ${esc(p.tipo)}">${oraT(p, x.day)} ${esc((TIPI[p.tipo] || p.tipo).toLowerCase())}${p.fonte === 'manuale' ? '*' : ''}</span>`).join('') : x.a ? `<span class="chip">${esc(ASS[x.a.tipo][0])}</span>` : `<span class="muted small">${workday(x.day) ? 'nessuna timbratura' : esc(festa(x.day) || 'riposo')}</span>`}${x.w.anom ? '<em class="dp-an">manca l\'uscita</em>' : ''}</span>
         <b class="dp-dh2">${x.w.min ? hm(x.w.min) : ''}</b>${canW() ? `<button type="button" class="btn sm ghost" data-dp="fix:${esc(d.id)}:${x.day}">${svg('edit')}</button>` : ''}</div>`).join('')}</div></div>`;
   }
   function dFerie(d) {
     const s = saldo(d), L = ASSE().filter(a => String(a.dip) === String(d.id)).sort((a, b) => String(b.dal).localeCompare(String(a.dal)));
-    return `<div class="dp-kpis"><div class="card dp-k"><span>Ferie spettanti ${new Date().getFullYear()}</span><b>${C.fmtNum(s.fs, 1).replace(/,0$/, '')} <em>gg</em></b><small>${N(d.ferie || 26)} all'anno</small></div><div class="card dp-k"><span>Godute</span><b>${s.fg} <em>gg</em></b><small>${s.fa ? s.fa + ' in attesa' : 'approvate'}</small></div><div class="card dp-k"><span>Residue</span><b class="${s.fr < 0 ? 'dp-neg' : ''}">${C.fmtNum(s.fr, 1).replace(/,0$/, '')} <em>gg</em></b><small>da godere</small></div><div class="card dp-k"><span>Permessi residui</span><b>${C.fmtNum(s.pr, 1).replace(/,0$/, '')} <em>h</em></b><small>${C.fmtNum(s.pg, 1).replace(/,0$/, '')} h usate</small></div></div>
+    return `<div class="dp-kpis"><div class="card dp-k"><span>Ferie spettanti ${new Date().getFullYear()}</span><b>${C.fmtNum(s.fs, 1).replace(/,0$/, '')} <em>gg</em></b><small>${g1(s.anno)} dell'anno${s.pf ? ` + ${g1(s.pf)} del ${new Date().getFullYear() - 1}` : ''}</small></div><div class="card dp-k"><span>Godute</span><b>${s.fg} <em>gg</em></b><small>${s.fa ? s.fa + ' in attesa' : 'approvate'}</small></div><div class="card dp-k"><span>Residue</span><b class="${s.fr < 0 ? 'dp-neg' : ''}">${C.fmtNum(s.fr, 1).replace(/,0$/, '')} <em>gg</em></b><small>da godere</small></div><div class="card dp-k"><span>Permessi residui</span><b>${C.fmtNum(s.pr, 1).replace(/,0$/, '')} <em>h</em></b><small>${C.fmtNum(s.pg, 1).replace(/,0$/, '')} h usate</small></div></div>
       <div class="card"><div class="card-h"><h3>Richieste e assenze</h3>${canW() ? `<button type="button" class="btn sm" data-dp="anew:${esc(d.id)}">${svg('plus')}Inserisci assenza</button>` : ''}</div>${L.length ? L.map(a => reqRow(a, { noName: true })).join('') : '<div class="empty">Nessuna richiesta: il dipendente le fa dall\'app Presenze</div>'}</div>`;
   }
   // ---- accesso al gestionale e all'app Presenze ----
@@ -315,17 +305,19 @@
   /* ---------- moduli (timbrature a mano, assenze, impostazioni) ---------- */
   function fixForm(id, day) {
     const d = dipOf(id); if (!d) return;
-    const L = punches(id, day).map(p => ({ ...p }));
+    const L0 = punches(id, day), L = L0.map(p => ({ ...p }));
     const row = (p, i) => `<div class="dp-fx" data-i="${i}"><select name="t${i}">${Object.entries(TIPI).map(([k, l]) => `<option value="${k}"${p.tipo === k ? ' selected' : ''}>${l}</option>`).join('')}</select><input name="o${i}" type="time" step="60" value="${esc(String(p.ora || '').slice(0, 5))}" required><input name="n${i}" value="${esc(p.nota || '')}" placeholder="Nota (facoltativa)"><button type="button" class="pv-lb d" data-fxdel="${i}" title="Togli">${svg('x')}</button>${p.fonte && p.fonte !== 'manuale' ? '<small>dall\'app</small>' : ''}</div>`;
     const draw = () => { $('#dp-fxl').innerHTML = L.length ? L.map(row).join('') : '<div class="empty">Nessuna timbratura</div>'; };
-    C.openSheet(`Timbrature · ${nameOf(d)}`, `<p class="muted small" style="margin:0 0 12px">${esc(dLong(day).replace(/^./, c => c.toUpperCase()))}. Le timbrature corrette restano segnate come inserite a mano.</p><div id="dp-fxl" class="dp-fxl"></div>
+    C.openSheet(`Timbrature · ${nameOf(d)}`, `<p class="muted small" style="margin:0 0 12px">${esc(dLong(day).replace(/^./, c => c.toUpperCase()))}. Le timbrature corrette restano segnate come inserite a mano. Se il turno finisce dopo mezzanotte scrivi l'orario così com'è: l'uscita va da sola al giorno dopo.</p><div id="dp-fxl" class="dp-fxl"></div>
       <div class="dp-fxa"><button type="button" class="btn sm" id="dp-fxadd">${svg('plus')}Aggiungi timbratura</button><button type="button" class="btn sm ghost" id="dp-fxday" title="${esc(Object.values(stdDay()).join(' · '))}">Giornata standard</button><button type="button" class="btn sm ghost" id="dp-fxstd">Cambia orari</button></div>
       <div id="dp-stdbox" hidden style="margin-top:12px"><p class="muted small" style="margin:0 0 8px">Gli orari della giornata standard, validi per tutti. Lascia vuota la pausa se non c'è.</p>
         <div class="f-row"><label class="f"><span>Entrata</span><input type="time" id="sd-in" value="${esc(stdDay().in)}"></label><label class="f"><span>Inizio pausa</span><input type="time" id="sd-pa" value="${esc(stdDay().pausa)}"></label><label class="f"><span>Fine pausa</span><input type="time" id="sd-ri" value="${esc(stdDay().rientro)}"></label><label class="f"><span>Uscita</span><input type="time" id="sd-out" value="${esc(stdDay().out)}"></label></div>
         <button type="button" class="btn sm primary" id="sd-save">Salva e applica</button></div>`, fd => {
       const nowS = new Date().toISOString(), keep = new Set(), ops = [];
-      L.forEach((p, i) => { const o = String(fd.get('o' + i) || '').trim(); if (!o) return; const tp = String(fd.get('t' + i) || 'in'), nt = String(fd.get('n' + i) || '').trim(), ora = o.length === 5 ? o + ':00' : o; const ch = !p.id || ora !== String(p.ora) || tp !== p.tipo || nt !== (p.nota || ''); const id0 = p.id || 'pz' + C.uid(); keep.add(id0); if (ch) ops.push({ action: 'upsert', sheet: 'Presenze', row: { id: id0, dip: d.id, data: day, ora, tipo: tp, sede: p.sede || d.sede || '', fonte: 'manuale', luogo: p.luogo || '', disp: p.disp || '', nota: nt, chi: (C.me() || {}).email || '', creato: p.creato || nowS } }); });
-      punches(id, day).forEach(p => { if (!keep.has(p.id)) ops.push({ action: 'delete', sheet: 'Presenze', id: p.id }); });
+      const V = L.map((p, i) => ({ tipo: String(fd.get('t' + i) || 'in'), ora: String(fd.get('o' + i) || '').trim() })), DD = O.dateTurno(V, day);
+      if (DD.some(x => x > day)) { const tt = O.turni(V.map((v, i) => ({ ...v, data: DD[i] })).filter(v => v.ora)).get(day); if (tt && tt.min > 13 * 60 && !confirm(`Così il turno dura ${hm(tt.min)} ore e finisce il giorno dopo. È giusto?`)) return; }
+      L.forEach((p, i) => { const o = V[i].ora; if (!o) return; const tp = String(fd.get('t' + i) || 'in'), nt = String(fd.get('n' + i) || '').trim(), ora = o.length === 5 ? o + ':00' : o; const p0 = p.id && L0.find(x => x.id === p.id), ch = !p0 || o.slice(0, 5) !== String(p0.ora).slice(0, 5) || tp !== p0.tipo || nt !== (p0.nota || '') || DD[i] !== String(p0.data).slice(0, 10); /* si riscrive solo quello che è cambiato: il resto resta «dall'app» */ const id0 = p.id || 'pz' + C.uid(); keep.add(id0); if (ch) ops.push({ action: 'upsert', sheet: 'Presenze', row: { id: id0, dip: d.id, data: DD[i], ora, tipo: tp, sede: p.sede || d.sede || '', fonte: 'manuale', luogo: p.luogo || '', disp: p.disp || '', nota: nt, chi: (C.me() || {}).email || '', creato: p.creato || nowS } }); });
+      L0.forEach(p => { if (!keep.has(p.id)) ops.push({ action: 'delete', sheet: 'Presenze', id: p.id }); });
       if (ops.length) { C.write(ops); C.toast('Timbrature salvate'); } return true;
     }, null, 'Salva');
     $('#sheet-form').classList.add('wide');
@@ -357,8 +349,23 @@
   function setForm() {
     const s = set();
     C.openSheet('Impostazioni presenze', `<label class="f"><span>Giorni lavorativi a settimana</span><select name="giorni"><option value="5"${s.giorni < 6 ? ' selected' : ''}>5 · dal lunedì al venerdì</option><option value="6"${s.giorni >= 6 ? ' selected' : ''}>6 · dal lunedì al sabato</option></select></label>
+      <div class="f-row"><label class="f"><span>Nei giorni festivi</span><select name="feste"><option value="1"${s.feste === false ? '' : ' selected'}>non si lavora</option><option value="0"${s.feste === false ? ' selected' : ''}>si lavora come gli altri giorni</option></select></label><label class="f"><span>Festa del patrono (giorno/mese)</span><input name="patrono" value="${esc(s.patrono ? s.patrono.split('-').reverse().join('/') : '')}" placeholder="Es. 29/06" inputmode="numeric"></label></div>
       <label class="dp-chk dp-chkb"><input type="checkbox" name="geo"${s.geo ? ' checked' : ''}><span><b>Chiedi la posizione quando timbrano</b><small>Il telefono chiede il permesso la prima volta; la posizione resta salvata con la timbratura.</small></span></label>
-      <div class="dp-pzl"><span>Link dell'app Presenze</span><b>${esc(pzUrl())}</b><button type="button" class="btn sm" data-dp="copy:${esc(pzUrl())}">${svg('copy')}Copia</button></div>`, fd => { C.setConfig('pzSet', { ...s, giorni: N(fd.get('giorni')) || 5, geo: !!fd.get('geo') }); C.toast('Impostazioni salvate'); return true; }, null, 'Salva');
+      <div class="dp-pzl"><span>Link dell'app Presenze</span><b>${esc(pzUrl())}</b><button type="button" class="btn sm" data-dp="copy:${esc(pzUrl())}">${svg('copy')}Copia</button></div>`, fd => { const pt = String(fd.get('patrono') || '').trim(), m = /^(\d{1,2})[\/.\- ](\d{1,2})$/.exec(pt); if (pt && !(m && +m[1] >= 1 && +m[1] <= 31 && +m[2] >= 1 && +m[2] <= 12)) { C.toast('Scrivi la festa del patrono come giorno/mese, per esempio 29/06'); return; }
+      C.setConfig('pzSet', { ...s, giorni: N(fd.get('giorni')) || 5, geo: !!fd.get('geo'), feste: fd.get('feste') !== '0', patrono: m ? `${pad(+m[2])}-${pad(+m[1])}` : '' }); C.toast('Impostazioni salvate'); return true; }, null, 'Salva');
+  }
+  // v349: ferie e permessi rimasti dall'anno prima, da portare nel saldo dell'anno
+  function resForm(y) {
+    const y0 = +y - 1, D = active().filter(d => !(validD(d.assunzione) && String(d.assunzione).slice(0, 4) >= String(y))).sort((a, b) => nameOf(a).localeCompare(nameOf(b), 'it')), R0 = C.cfg('pzRes') || {}, v = x => x === '' || x == null ? '' : String(x).replace('.', ',');
+    if (!D.length) return C.toast(`Nessun dipendente assunto prima del ${y}`);
+    C.openSheet(`Residui del ${y0}`, `<p class="muted small" style="margin:0 0 12px">Ferie e permessi rimasti a fine ${y0}: si aggiungono a quelli del ${y}. Sotto ogni nome c'è quello che risulta dal gestionale, giusto solo se nel ${y0} le assenze sono state segnate tutte qui.</p>
+      <div class="dp-res">${D.map((d, i) => { const r = residuo(d.id, y) || {}, s = saldo(d, y0); return `<div class="dp-rr"><span><b>${esc(nameOf(d))}</b><small>dal conto: ${g1(s.fr)} gg · ${g1(s.pr)} h</small></span><label class="f"><span>Ferie, giorni</span><input name="f${i}" inputmode="decimal" value="${esc(v(r.f))}" data-calc="${esc(v(s.fr))}"></label><label class="f"><span>Permessi, ore</span><input name="p${i}" inputmode="decimal" value="${esc(v(r.p))}" data-calc="${esc(v(s.pr))}"></label></div>`; }).join('')}</div>
+      <button type="button" class="link" id="dp-rcalc" style="margin-top:10px">Riempi i campi vuoti con i valori del conto</button>`, fd => {
+      const R1 = JSON.parse(JSON.stringify(R0));
+      D.forEach((d, i) => { const f = String(fd.get('f' + i) || '').trim(), p = String(fd.get('p' + i) || '').trim(), k = String(d.id); if (f === '' && p === '') { if (R1[k]) { delete R1[k][y]; if (!Object.keys(R1[k]).length) delete R1[k]; } return; } (R1[k] = R1[k] || {})[y] = { f: N(f), p: N(p) }; });
+      C.setConfig('pzRes', R1); C.toast('Residui salvati'); return true;
+    }, null, 'Salva');
+    $('#dp-rcalc').onclick = () => $$('.dp-res input').forEach(i => { if (!i.value.trim()) i.value = i.dataset.calc; });
   }
   const $ = (q, r = document) => r.querySelector(q), $$ = (q, r = document) => [...r.querySelectorAll(q)];
 
@@ -376,7 +383,7 @@
     ws['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 8 } }];
     const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, ws, 'Presenze');
     const det = [['Dipendente', 'Data', 'Ora', 'Tipo', 'Fonte', 'Nota']];
-    Ms.forEach(({ d, M }) => M.days.forEach(x => x.w.L.forEach(p => det.push([nameOf(d), C.dIt(x.day), String(p.ora).slice(0, 5), TIPI[p.tipo] || p.tipo, p.fonte === 'manuale' ? 'a mano' : 'app', p.nota || '']))));
+    Ms.forEach(({ d, M }) => M.days.forEach(x => x.w.L.forEach(p => det.push([nameOf(d), C.dIt(p.data), String(p.ora).slice(0, 5), TIPI[p.tipo] || p.tipo, p.fonte === 'manuale' ? 'a mano' : 'app', p.nota || '']))));
     const wd = X.utils.aoa_to_sheet(det); wd['!cols'] = [{ wch: 24 }, { wch: 11 }, { wch: 7 }, { wch: 10 }, { wch: 8 }, { wch: 30 }]; X.utils.book_append_sheet(wb, wd, 'Timbrature');
     const ab = [['Dipendente', 'Tipo', 'Dal', 'Al', 'Ore', 'Stato', 'Motivo']]; ASSE().filter(a => a.dal.slice(0, 7) <= S.mon && (a.al || a.dal).slice(0, 7) >= S.mon).forEach(a => ab.push([nameOf(dipOf(a.dip) || {}), ASS[a.tipo] ? ASS[a.tipo][0] : a.tipo, C.dIt(a.dal), C.dIt(a.al), a.ore || '', (AST[a.stato] || [, a.stato])[1], a.motivo || '']));
     const wa = X.utils.aoa_to_sheet(ab); wa['!cols'] = [{ wch: 24 }, { wch: 12 }, { wch: 11 }, { wch: 11 }, { wch: 6 }, { wch: 13 }, { wch: 30 }]; X.utils.book_append_sheet(wb, wa, 'Assenze');
@@ -473,6 +480,8 @@ else{l.onclick=e=>{const d=e.target.closest('[data-i]');if(d){const p=P[+d.datas
       else if (k === 'aedit') { const a = ASSE().find(x => String(x.id) === a1); if (a) assForm(a); }
       else if (k === 'dec') decide(a1, a2);
       else if (k === 'set') setForm();
+      else if (k === 'res') resForm(a1);
+      else if (k === 'sy') { S.sy = (+S.sy || new Date().getFullYear()) + +a1; re(); }
       else if (k === 'xls') exportXls().catch(e => C.toast(e.message));
       else if (k === 'pdf') exportPdf();
       else if (k === 'mappa') mappaForm();

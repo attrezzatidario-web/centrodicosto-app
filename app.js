@@ -122,6 +122,7 @@
   const num = v => { if (typeof v === 'number') return v; const n = parseFloat(String(v ?? '').replace(/\s|€/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.')); return isNaN(n) ? 0 : n; };
   // v294: valori dei campi type=number (sempre col punto decimale: «0.002» non è «2»)
   const numIn = v => { const t = String(v ?? '').trim(); return /^-?\d*\.?\d+(e-?\d+)?$/i.test(t) ? parseFloat(t) : num(t); };
+  const numD = v => typeof v === 'number' ? v : numIn(String(v ?? '').replace(/\s|€/g, '')); // v349: prezzo al litro e litri: un punto da solo è la virgola («1.759» = 1,759, non 1759)
   const r2 = n => Math.round(n * 100) / 100;
   // IVA: i dati restano sempre IVA esclusa; l'interruttore cambia solo la visualizzazione
   let ivaOn = (() => { try { return localStorage.getItem('cdc_iva') === '1'; } catch { return false; } })();
@@ -1057,10 +1058,10 @@
   async function renderDip() {
     const el = $('#dp-body'); if (!el) return;
     if (!DEMO && !isLocal() && db.v && db.v < 'cdc-5.0') { el.innerHTML = '<div class="card dp-empty"><h3>Aggiorna lo script Google</h3><p>Per salvare dipendenti, timbrature e ferie serve lo script versione cdc-5.0 o successiva: senza aggiornamento i dipendenti inseriti spariscono alla sincronizzazione successiva.</p></div>'; return; }
-    if (!window.CDC_DIP) { el.innerHTML = '<div class="card"><div class="empty">Carico i dipendenti…</div></div>'; try { await loadLib('dipendenti.js?v=252'); } catch { el.innerHTML = '<div class="card"><div class="empty">Sezione non disponibile: controlla la connessione e riprova</div></div>'; return; } if (view !== 'dipendenti') return; }
+    if (!window.CDC_DIP) { el.innerHTML = '<div class="card"><div class="empty">Carico i dipendenti…</div></div>'; try { await loadLib('dipendenti.js?v=349'); } catch { el.innerHTML = '<div class="card"><div class="empty">Sezione non disponibile: controlla la connessione e riprova</div></div>'; return; } if (view !== 'dipendenti') return; }
     if (!window.CDC_DIP) return; // un'altra chiamata sta ancora caricando la sezione
     window.CDC_DIP.render(el, {
-      db: () => db, write, api, applyLocal: ops => { applyMany(ops); save(); render(); }, num, esc, eur, eur0, fmtNum, dIt, uid, toast, busy, sub, cfg, setConfig, centri,
+      db: () => db, dv: () => dv, write, api, applyLocal: ops => { applyMany(ops); save(); render(); }, num, esc, eur, eur0, fmtNum, dIt, uid, toast, busy, sub, cfg, setConfig, centri,
       openSheet, closeSheet, loadXlsx, loadPdf, logoPng, loadFonts, orgName: () => ORG.n, sedeWord: () => (settore().sede || ['Sede'])[0],
       me: () => me, DEMO: () => DEMO, online: () => !DEMO && !isLocal() && navigator.onLine, isOwner: () => isOwnerU(), secPerm,
       sections: () => PERM_SEC.filter(k => !MOD_K.includes(k) || (modAvail(k) && (() => { const c = cfg('moduli'), d = settore().mod || {}; return c && typeof c === 'object' && k in c ? !!c[k] : k in d ? !!d[k] : true; })())).map(k => ({ k, t: secTitle(k) })),
@@ -1802,7 +1803,10 @@
     const lastPrice = new Map(); // ultimo prezzo noto per articolo
     [...db.movimenti].sort((a, b) => String(a.data || '').localeCompare(String(b.data || ''))).forEach(r => { if (num(r.prezzo) > 0) lastPrice.set(prodKey(r), num(r.prezzo)); });
     const known = new Set(db.movimenti.map(prodKey));
-    const res = { prezzoIns: [], prezzoVar: [], altre: [], nuoviProd: [], nuoveRighe: [], invariate: 0 };
+    // v349: righe senza ID uguali a righe già salvate (stesso file importato due volte): si propongono, ma non spuntate
+    const kR = r => [String(r.data || '').slice(0, 10), normDoc(r.ndoc), String(r.codice || '').trim().toUpperCase() || dKey(r), Math.round(num(r.quantita) * 1000), Math.round(num(r.prezzo) * 1000), String(r.centro || '').trim().toUpperCase()].join('|'), conte = new Map();
+    db.movimenti.forEach(r => { const k = kR(r); conte.set(k, (conte.get(k) || 0) + 1); });
+    const res = { prezzoIns: [], prezzoVar: [], altre: [], nuoviProd: [], nuoveRighe: [], doppie: [], invariate: 0 };
     rows.forEach(r => {
       const old = r._hasId ? byId.get(String(r.id)) : null;
       const row = { ...r }; delete row._hasId;
@@ -1814,6 +1818,7 @@
         if (ch.includes('prezzo')) (num(old.prezzo) > 0 ? res.prezzoVar : res.prezzoIns).push(it);
         else res.altre.push(it);
       } else {
+        const kd = kR(row), nd = conte.get(kd) || 0; if (nd) { conte.set(kd, nd - 1); if (r._hasId) row.id = uid() + Math.random().toString(36).slice(2, 5); res.doppie.push({ row }); return; }
         if (r._hasId) row.id = uid() + Math.random().toString(36).slice(2, 5); // ID non trovato: riga nuova
         const k = prodKey(row), lp = lastPrice.get(k);
         const it = { row, lp, pv: lp && num(row.prezzo) > 0 && Math.abs(num(row.prezzo) / lp - 1) > .005 };
@@ -1826,14 +1831,15 @@
   function reviewImport0(rows) {
     const d = diffImport(rows);
     const nTot = d.prezzoIns.length + d.prezzoVar.length + d.altre.length + d.nuoviProd.length + d.nuoveRighe.length;
-    if (!nTot) return toast(`Nessuna differenza: ${d.invariate} righe già aggiornate`);
+    if (!nTot && !d.doppie.length) return toast(`Nessuna differenza: ${d.invariate} righe già aggiornate`);
+    if (!nTot && !confirm(`Tutte le ${d.doppie.length} righe del file ci sono già (stessa data, documento, articolo, quantità, prezzo e centro).\nVuoi vederle lo stesso?`)) return;
     const nVar = d.prezzoVar.length + d.nuoveRighe.filter(x => x.pv).length;
     const all = [];
     const pctTxt = (a, b) => { const p = (b / a - 1) * 100; return `<em class="${p > 0 ? 'up' : 'down'}">${p > 0 ? '+' : ''}${fmtNum(p, 1)}%</em>`; };
-    const sec = (key, title, cls, items, line) => {
+    const sec = (key, title, cls, items, line, off) => {
       if (!items.length) return '';
-      const rowsH = items.map(it => { const i = all.push(it) - 1; return `<label class="rv-row"><input type="checkbox" class="cb" name="u${i}" checked><span class="rv-m"><span class="t">${esc(it.row.descrizione)}</span><span class="s">${line(it)}</span></span></label>`; }).join('');
-      return `<div class="rv-sec ${cls}"><div class="rv-h"><b>${title}</b><span class="chip ${cls}">${items.length}</span><button type="button" class="link rv-tg" data-tg="${key}">Deseleziona</button></div><div class="rv-list" data-sec="${key}">${rowsH}</div></div>`;
+      const rowsH = items.map(it => { const i = all.push(it) - 1; return `<label class="rv-row"><input type="checkbox" class="cb" name="u${i}"${off ? '' : ' checked'}><span class="rv-m"><span class="t">${esc(it.row.descrizione)}</span><span class="s">${line(it)}</span></span></label>`; }).join('');
+      return `<div class="rv-sec ${cls}"><div class="rv-h"><b>${title}</b><span class="chip ${cls}">${items.length}</span><button type="button" class="link rv-tg" data-tg="${key}">${off ? 'Seleziona' : 'Deseleziona'}</button></div><div class="rv-list" data-sec="${key}">${rowsH}</div></div>`;
     };
     const cc = it => esc(it.row.centro || '—');
     const html = `
@@ -1848,7 +1854,9 @@
       ${sec('np', 'Prodotti nuovi', 'paid', d.nuoviProd, it => `${cc(it)} · ${qtyFmt(it.row.quantita)} ${esc(it.row.um || '')} × ${num(it.row.prezzo) ? eurP(it.row.prezzo) : 'senza prezzo'} · mai acquistato prima`)}
       ${sec('pi', 'Prezzi inseriti', '', d.prezzoIns, it => `${cc(it)} · ${qtyFmt(it.row.quantita)} × <b>${eurP(it.row.prezzo)}</b> = ${eur(tot(it.row))}`)}
       ${sec('nr', 'Nuove righe di articoli già presenti', '', d.nuoveRighe, it => `${cc(it)} · ${qtyFmt(it.row.quantita)} × ${num(it.row.prezzo) ? eurP(it.row.prezzo) : 'senza prezzo'}${it.pv ? ` · <span class="rv-pv">ultimo prezzo ${eurP(it.lp)} ${pctTxt(it.lp, num(it.row.prezzo))}</span>` : ''}`)}
-      ${sec('al', 'Altre modifiche', '', d.altre, it => `${cc(it)} · cambia ${it.ch.map(f => FLBL[f]).join(', ')}`)}`;
+      ${sec('al', 'Altre modifiche', '', d.altre, it => `${cc(it)} · cambia ${it.ch.map(f => FLBL[f]).join(', ')}`)}
+      ${sec('dp', 'Già presenti: uguali a righe già salvate', 'late', d.doppie, it => `${cc(it)} · ${it.row.data ? esc(dIt(it.row.data)) + ' · ' : ''}${it.row.ndoc ? 'doc. ' + esc(it.row.ndoc) + ' · ' : ''}${qtyFmt(it.row.quantita)} × ${num(it.row.prezzo) ? eurP(it.row.prezzo) : 'senza prezzo'}`, true)}
+      ${d.doppie.length ? '<p class="muted small" style="margin:8px 0 0">Le righe già presenti non sono spuntate: spuntale solo se la merce è arrivata davvero un\'altra volta.</p>' : ''}`;
     openSheet('Controlla prima di importare', html, fd => {
       const pick = all.filter((_, i) => fd.get('u' + i));
       if (!pick.length) return toast('Nessuna riga selezionata');
@@ -1863,6 +1871,7 @@
     const upd = () => { const n = $$('#sheet-body .rv-row input:checked').length; $('#sheet-ok').textContent = `Applica ${n} modifich${n === 1 ? 'a' : 'e'}`; };
     $('#sheet-body').addEventListener('change', upd);
     $$('#sheet-body .rv-tg').forEach(b => b.onclick = () => { const L = $(`[data-sec="${b.dataset.tg}"]`), on = !$$('input', L).every(x => !x.checked) ; $$('input', L).forEach(x => (x.checked = !on)); b.textContent = on ? 'Seleziona' : 'Deseleziona'; upd(); });
+    upd();
   }
 
   async function exportXlsx(rows, tag) { const p = ivaOn; ivaOn = false; try { return await exportXlsx0(rows, tag); } finally { ivaOn = p; } }
@@ -3122,9 +3131,13 @@
       </div>
       <label class="f"><span>Note</span><input name="note" value="${esc(r.note)}"></label>`,
       fd => {
-        const row = { ...r, ...Object.fromEntries(fd), targa: plate(fd.get('targa')), km: num(fd.get('km')) || '', litri: num(fd.get('litri')), prezzo: num(fd.get('prezzo')) || '', operatore: gasNorm(fd.get('operatore')), uso: gasNorm(fd.get('uso')), proprietario: gasNorm(fd.get('proprietario')) };
+        const row = { ...r, ...Object.fromEntries(fd), targa: plate(fd.get('targa')), km: num(fd.get('km')) || '', litri: numD(fd.get('litri')), prezzo: numD(fd.get('prezzo')) || '', operatore: gasNorm(fd.get('operatore')), uso: gasNorm(fd.get('uso')), proprietario: gasNorm(fd.get('proprietario')) };
         if (!row.targa) return toast('Inserisci la targa');
         if (!(row.litri > 0)) return toast('Inserisci i litri');
+        // v349: valori fuori misura (di solito un punto o una virgola al posto sbagliato) e chilometri che tornano indietro
+        const S = gasRows().filter(x => x.id !== row.id && plate(x.targa) === row.targa && num(x.km)), pr = S.filter(x => String(x.data) < String(row.data)).sort((a, b) => num(b.km) - num(a.km))[0], sg = S.filter(x => String(x.data) > String(row.data)).sort((a, b) => num(a.km) - num(b.km))[0];
+        const strani = [row.prezzo && (row.prezzo > 4 || row.prezzo < .4) ? `il prezzo è ${fmtNum(row.prezzo, 3)} € al litro` : '', row.litri > 400 ? `i litri sono ${fmtNum(row.litri, 2)}` : '', row.km && pr && num(pr.km) > row.km ? `i chilometri (${fmtNum(row.km, 0)}) sono meno di quelli del ${dIt(pr.data)} (${fmtNum(num(pr.km), 0)})` : '', row.km && sg && num(sg.km) < row.km ? `i chilometri (${fmtNum(row.km, 0)}) sono più di quelli del ${dIt(sg.data)} (${fmtNum(num(sg.km), 0)})` : ''].filter(Boolean);
+        if (strani.length && !confirm(`Controlla: ${strani.join('; ')}.\nSalvare lo stesso?`)) return;
         write([{ action: 'upsert', sheet: 'Gasolio', row }]);
         toast(isNew ? 'Rifornimento aggiunto' : 'Rifornimento salvato');
         return true;
@@ -3195,7 +3208,7 @@
   function formGasPrice() {
     openSheet('Prezzo del gasolio', `<p class="muted small" style="margin:0 0 12px">Prezzo medio al litro IVA esclusa, usato per stimare i costi dei rifornimenti che non hanno un prezzo proprio.</p>
       <label class="f"><span>Prezzo €/L (no IVA)</span><input name="p" inputmode="decimal" data-focus value="${esc(fmtIn(gasPrice() || ''))}" placeholder="Es. 1,45"></label>`,
-      fd => { const v = num(fd.get('p')); setConfig('gasolioPrezzo', v > 0 ? v : ''); toast(v > 0 ? 'Prezzo salvato' : 'Prezzo rimosso'); return true; });
+      fd => { const v = numD(fd.get('p')); if (v > 0 && (v > 4 || v < .4) && !confirm(`${fmtNum(v, 3)} € al litro: è giusto?`)) return; setConfig('gasolioPrezzo', v > 0 ? v : ''); toast(v > 0 ? 'Prezzo salvato' : 'Prezzo rimosso'); return true; });
   }
 
   /* ---------- Import / export gasolio ---------- */
@@ -3210,7 +3223,7 @@
       const c = { data: col('data'), targa: col('targa', 'targauso', 'mezzo'), km: col('kilometri', 'chilometri', 'km'), litri: col('litri'), prop: col('proprietario'), op: col('operatore'), note: col('note'), uso: col('movimenti', 'movimento', 'utilizzo', 'uso'), prezzo: col('prezzolitro', 'prezzo', 'eurolitro'), imp: col('importo', 'costo', 'totale'), cc: col('centrodicosto', 'centro') };
       const rowsIn = [];
       aoa.slice(hi + 1).forEach(r => {
-        const tg = plate(r[c.targa]), lt = Math.abs(num(r[c.litri])); // il segno meno nel file non conta
+        const tg = plate(r[c.targa]), lt = Math.abs(numD(r[c.litri])); // il segno meno nel file non conta
         if (!tg || !(lt > 0)) return;
         let d = r[c.data];
         if (d instanceof Date) d = new Date(d.getTime() + 12 * 36e5); // evita problemi di fuso
@@ -3218,7 +3231,8 @@
         else { const m = String(d || '').trim().match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})$/); d = m ? new Date(+(m[3].length === 2 ? '20' + m[3] : m[3]), +m[2] - 1, +m[1], 12) : null; }
         if (!d || isNaN(d)) { out.noDate.push(`${plateFmt(tg)} ${fmtNum(lt, 2)} L`); return; }
         const kmv = r[c.km], km = typeof kmv === 'number' && kmv > 100 ? Math.round(kmv) : typeof kmv === 'string' && num(kmv) > 100 ? Math.round(num(kmv)) : '';
-        let prezzo = c.prezzo >= 0 ? num(r[c.prezzo]) : 0;
+        let prezzo = c.prezzo >= 0 ? numD(r[c.prezzo]) : 0;
+        if (prezzo >= 400 && prezzo < 4000) prezzo = prezzo / 1000; // «1.759» letto da Excel come 1759
         if (!prezzo && c.imp >= 0 && num(r[c.imp])) prezzo = r2(num(r[c.imp]) / lt * 1000) / 1000;
         let note = c.note >= 0 ? String(r[c.note] ?? '').trim() : '', centro = c.cc >= 0 ? gasNorm(r[c.cc]) : '';
         if (/^esempio/i.test(note)) return;
@@ -3249,8 +3263,8 @@
       if (!rows.length) return toast('Nessun rifornimento trovato: servono le colonne TARGA e LITRI');
       const months = [...new Set(rows.map(r => r.data.slice(0, 7)))].sort();
       const old = gasRows().filter(r => months.includes(String(r.data).slice(0, 7)));
-      const fixed = rows.filter(r => /data corretta/.test(r.note)).length, noKm = rows.filter(r => !r.km).length;
-      if (!confirm(`${rows.length} rifornimenti · ${fmtNum(gSum(rows, 'litri'), 2)} litri · ${months.map(mLabel).join(', ')}.${old.length ? `\nSostituisce i ${old.length} rifornimenti già presenti in questi mesi.` : ''}${fixed ? `\n${fixed} data con anno sbagliato corretta in automatico.` : ''}${noKm ? `\n${noKm} righe senza chilometri validi.` : ''}${rows.dup.length ? `\n${rows.dup.length} righe doppie saltate (${rows.dup.join(', ')}).` : ''}${rows.noDate.length ? `\n${rows.noDate.length} righe senza data saltate (${rows.noDate.join(', ')}).` : ''}\nImportare?`)) return;
+      const fixed = rows.filter(r => /data corretta/.test(r.note)).length, noKm = rows.filter(r => !r.km).length, strani = rows.filter(r => r.litri > 400 || (r.prezzo && (r.prezzo > 4 || r.prezzo < .4)));
+      if (!confirm(`${rows.length} rifornimenti · ${fmtNum(gSum(rows, 'litri'), 2)} litri · ${months.map(mLabel).join(', ')}.${old.length ? `\nSostituisce i ${old.length} rifornimenti già presenti in questi mesi.` : ''}${fixed ? `\n${fixed} data con anno sbagliato corretta in automatico.` : ''}${noKm ? `\n${noKm} righe senza chilometri validi.` : ''}${strani.length ? `\nDa controllare, litri o prezzo fuori misura: ${strani.slice(0, 4).map(r => `${plateFmt(r.targa)} del ${dIt(r.data)}, ${fmtNum(r.litri, 2)} L${r.prezzo ? ` a ${fmtNum(r.prezzo, 3)} €` : ''}`).join('; ')}${strani.length > 4 ? ` e altri ${strani.length - 4}` : ''}.` : ''}${rows.dup.length ? `\n${rows.dup.length} righe doppie saltate (${rows.dup.join(', ')}).` : ''}${rows.noDate.length ? `\n${rows.noDate.length} righe senza data saltate (${rows.noDate.join(', ')}).` : ''}\nImportare?`)) return;
       const nid = new Set(rows.map(r => r.id));
       write([...old.filter(r => !nid.has(r.id)).map(r => ({ action: 'delete', sheet: 'Gasolio', id: r.id })), ...rows.map(row => ({ action: 'upsert', sheet: 'Gasolio', row }))]);
       gasP = ''; gasAnim = true; render();
@@ -4448,10 +4462,30 @@
     } });
   }
   // v114: dal preventivo al DDT di vendita o alla fattura (stesse righe, prezzi, sconti e personalizzazioni)
-  function pvToDoc(kind, pid) {
+  // v349: se il preventivo ha già un DDT o una fattura lo dice prima: convertirlo due volte scaricava due volte la merce
+  function pvGiaFatto(p, kind, pid) {
+    const X = pvDocs(p), dt = X.filter(x => x.k === 'ddt'), fv = X.filter(x => x.k === 'fv'), aperti = dt.filter(x => !x.d.fattura); if (!X.length) return false;
+    const nomi = L => L.map(x => `${x.k === 'ddt' ? 'il DDT' : 'la fattura'} n. ${dnum(x.d)} del ${dIt(x.d.data)}`).join(' e '), ancora = () => { closeSheet(); setTimeout(() => pvToDoc(kind, pid, true), 260); };
+    if (kind === 'fv' && aperti.length) {
+      const T = docTot(aperti.flatMap(x => jp(x.d.righe, []))), dopo = aperti.map(x => String(x.d.data)).sort().pop();
+      openSheet(`Fattura del preventivo ${p.num}`, `<p class="pvx-intro">La merce è già uscita con <b>${esc(nomi(aperti))}</b>: la fattura si fa da ${aperti.length === 1 ? 'quel DDT' : 'quei DDT'}, senza scaricarla un'altra volta dal magazzino.</p>
+        <div class="f-row"><label class="f"><span>Data della fattura</span><input name="data" type="date" value="${today()}" min="${esc(dopo)}" max="${today()}" required></label><div class="f"><span>Importo</span><div class="gx-ro">${eur(T.imp)} + IVA = <b>${eur(T.tot)}</b></div></div></div>
+        <button type="button" class="link" id="pv-fvnew" style="margin-top:10px">Crea invece una fattura nuova con le righe del preventivo</button>`, fd => {
+        const data = String(fd.get('data') || today()); if (data > today() || data < dopo) { toast('La data deve essere tra quella del DDT e oggi'); return; }
+        const { f, ops } = fvDaDdt(aperti[0].d.cliente, aperti.map(x => x.d), data, nextNum(GX.fv(), data.slice(0, 4))), q = pvGet(p.id);
+        if (q) { q.docs = [...(q.docs || []), { k: 'fv', id: f.id }]; if (q.fatt === 'no') delete q.fatt; ops.push({ action: 'upsert', sheet: 'Config', row: { chiave: 'pv:' + q.id, valore: JSON.stringify(q) } }); }
+        write(ops); toast(`Fattura n. ${dnum(f)} creata dal DDT`); return true;
+      }, null, 'Crea la fattura');
+      $('#pv-fvnew').onclick = ancora; return true;
+    }
+    if (confirm(`Questo preventivo ha già ${nomi(X)}. ${kind === 'ddt' ? 'Creare un altro DDT' : 'Creare un\'altra fattura'}? La merce uscirà ancora dal magazzino.`)) return false;
+    return true;
+  }
+  function pvToDoc(kind, pid, ancora) {
     const p = pid ? pvGet(pid) : pvFromForm(); if (!p) return; if (!pid) pvQuiet(p);
     if (pvDest(p) === 'forn') return pvToForn(p, kind);
     if (!p.righe.length && !(p.pers || []).length) return toast('Il preventivo non ha righe');
+    if (!ancora && pvGiaFatto(p, kind, pid)) return;
     const cl = p.cliente || {}, nome = String(cl.nome || '').trim(); if (!nome) return toast('Scrivi prima il nome del cliente');
     let c = GX.cli().find(x => pvCliKey(x.nome) === pvCliKey(nome));
     if (!c) { const fo = pvDest(p) === 'forn' ? FOR().find(x => fMatch(x, nome)) : null; c = fo ? { id: uid(), nome: fo.nome, piva: fo.piva || '', cf: fo.cf || '', indirizzo: fo.indirizzo || '', cap: fo.cap || '', citta: fo.citta || '', prov: fo.prov || '', pec: fo.pec || '', email: fo.email || '', tel: fo.tel || '', nazione: 'IT', pagamento: fo.pagamento || PAG[2], note: 'Anche fornitore', creato: today() } : { id: uid(), nome, indirizzo: cl.ind || '', email: cl.email || '', tel: cl.tel || '', nazione: 'IT', pagamento: PAG[2], note: cl.ref ? `Referente: ${cl.ref}` : '', creato: today() }; write([{ action: 'upsert', sheet: 'Clienti', row: c }]); toast(fo ? `${nome} aggiunto anche ai Clienti con i dati del fornitore` : `${nome} aggiunto ai Clienti: completa P.IVA e indirizzo`); }
@@ -10214,6 +10248,12 @@
   // v348: si fatturano solo i DDT di vendita (o senza causale): conto visione, conto lavorazione, riparazioni, omaggi e resi escono con il DDT ma non sono vendite
   const ddtVen = d => !String(d.causale || '').trim() || /^vendita/i.test(d.causale);
   const daFatt = d => !d.fattura && ddtVen(d);
+  // fattura differita (TD24) dai DDT di un cliente: le righe vengono dai DDT, la merce è già uscita con loro
+  function fvDaDdt(cli, L, data, numero) {
+    const c = cliOf(cli) || {}, righe = L.flatMap(d => [{ h: 1, d: `DDT n. ${dnum(d)} del ${dIt(d.data)}`, ddt: d.id }, ...jp(d.righe, [])]), T = docTot(righe), pag = c.pagamento || PAG[0];
+    const f = { id: uid(), numero: String(numero), anno: data.slice(0, 4), data, tipo: 'TD24', cliente: cli, ddt: JSON.stringify(L.map(d => d.id)), righe: JSON.stringify(righe), imponibile: T.imp, imposta: T.iva, totale: T.tot, pagamento: pag, scadenza: scadDi(data, pag), stato: 'emessa', pagata: '', note: '', creato: new Date().toISOString() };
+    return { f, ops: [{ action: 'upsert', sheet: 'Vendite', row: f }, ...L.map(d => ({ action: 'upsert', sheet: 'DDT', row: { ...d, fattura: f.id } }))] };
+  }
   // fatture di fine mese: una fattura differita (TD24) per cliente con tutti i suoi DDT di vendita del mese
   function fmForm() {
     const vend = GX.ddt().filter(daFatt), altri = GX.ddt().filter(d => !d.fattura && !ddtVen(d) && !/^reso/i.test(d.causale)); let open = vend;
@@ -10231,11 +10271,7 @@
       if (data > today()) { toast('La data della fattura non può essere nel futuro'); return; }
       if (sel.some(c => groups(m).find(g => g.c === c).L.some(d => d.data > data))) { toast('Ci sono DDT con data successiva alla fattura: cambia la data'); return; }
       let nn = nextNum(GX.fv(), anno); const ops = [];
-      groups(m).filter(g => sel.includes(g.c)).forEach(g => {
-        const c = cliOf(g.c) || {}, righe = g.L.flatMap(d => [{ h: 1, d: `DDT n. ${dnum(d)} del ${dIt(d.data)}`, ddt: d.id }, ...jp(d.righe, [])]), T = docTot(righe), pag = c.pagamento || PAG[0];
-        const f = { id: uid(), numero: String(nn++), anno, data, tipo: 'TD24', cliente: g.c, ddt: JSON.stringify(g.L.map(d => d.id)), righe: JSON.stringify(righe), imponibile: T.imp, imposta: T.iva, totale: T.tot, pagamento: pag, scadenza: scadDi(data, pag), stato: 'emessa', pagata: '', note: '', creato: new Date().toISOString() };
-        ops.push({ action: 'upsert', sheet: 'Vendite', row: f }, ...g.L.map(d => ({ action: 'upsert', sheet: 'DDT', row: { ...d, fattura: f.id } })));
-      });
+      groups(m).filter(g => sel.includes(g.c)).forEach(g => ops.push(...fvDaDdt(g.c, g.L, data, nn++).ops));
       vnTab = 'fv'; vnP = ''; write(ops); toast(`${sel.length} ${sel.length === 1 ? 'fattura creata' : 'fatture create'} · scarica PDF e XML dall'elenco`); return true;
     }, null, 'Crea le fatture');
     $('#sheet-form').classList.add('wide');
@@ -10507,11 +10543,29 @@
   const INC = () => db.incassi || (db.incassi = []);
   const incNet = r => r2(num(r.importo) / (1 + num(r.iva) / 100));
   const ivaIncDef = () => settore().ivaInc || 22;
+  // v349: nell'utile contano anche il personale (ore lavorate × costo orario della scheda) e le note spese; si possono togliere da «cosa conta» (Config «plVoci»)
+  const plVoci = () => ({ per: true, ns: true, ...(cfg('plVoci') || {}) });
+  const plPers = () => dvMemo('plPers|' + today(), () => {
+    const M = new Map(), O = window.CDC_ORE; if (!O || !modOn('dipendenti') || !isOwnerU()) return M;
+    const C = new Map((db.dipendenti || []).filter(d => num(d.costo) > 0).map(d => [String(d.id), num(d.costo)])), n = new Date(); if (!C.size) return M;
+    groupBy((db.presenze || []).filter(p => C.has(String(p.dip))), p => String(p.dip)).forEach((L, id) => O.turni(L, { oggi: today(), min: n.getHours() * 60 + n.getMinutes() }).forEach((w, day) => { const m = day.slice(0, 7); M.set(m, (M.get(m) || 0) + w.min / 60 * C.get(id)); }));
+    return M;
+  });
+  const plNote = () => dvMemo('plNote', () => { const M = new Map(); if (!modOn('notespese')) return M; const gas = modOn('gasolio'); (db.spese || []).forEach(s => { if (s.stato === 'rifiutata' || (gas && /^carburante/i.test(s.categoria || ''))) return; const m = String(s.data).slice(0, 7); M.set(m, (M.get(m) || 0) + num(s.importo)); }); return M; }); // il carburante è già nella sezione Gasolio
+  function plVociForm() {
+    const V = plVoci(), P = [...plPers().values()].reduce((a, v) => a + v, 0), N0 = [...plNote().values()].reduce((a, v) => a + v, 0), sc = (db.dipendenti || []).filter(d => d.stato !== 'cessato' && !num(d.costo)).length;
+    openSheet('Cosa conta nei costi', `<p class="pvx-intro">I costi dell'utile sono la somma di queste voci, IVA esclusa.</p>
+      <label class="gx-chk"><input type="checkbox" checked disabled> ${esc(AREAS.map(a => a.t).join(', '))}${settoreId() !== 'veicoli' ? ' e fatture dei fornitori' : ''}</label>
+      ${modOn('dipendenti') ? `<label class="gx-chk"><input type="checkbox" name="per"${V.per ? ' checked' : ''}> Personale: ore lavorate per il costo orario di ogni scheda (${eur0(P)} in tutto)</label>${sc ? `<p class="muted small" style="margin:2px 0 8px 26px">${sc === 1 ? 'A un dipendente manca' : `A ${sc} dipendenti manca`} il costo orario: le sue ore non contano. Si scrive in Dipendenti › scheda › Anagrafica.</p>` : ''}` : ''}
+      ${modOn('notespese') ? `<label class="gx-chk"><input type="checkbox" name="ns"${V.ns ? ' checked' : ''}> Note spese dei dipendenti (${eur0(N0)} in tutto${modOn('gasolio') ? ', senza il carburante che è già in Gasolio' : ''})</label>` : ''}`, fd => { setConfig('plVoci', { per: modOn('dipendenti') ? !!fd.get('per') : V.per, ns: modOn('notespese') ? !!fd.get('ns') : V.ns }); toast('Salvato'); return true; });
+  }
   function plModel() {
     const keep = ivaOn; ivaOn = false;
     try {
-      const D = ovRows(), M = new Map();
-      const add = (m, k, v) => { if (!/^\d{4}-\d\d$/.test(m) || !v) return; const o = M.get(m) || { m, inc: 0, fv: 0, cost: 0 }; o[k] += v; M.set(m, o); };
+      const D = ovRows(), M = new Map(), V = plVoci();
+      const add = (m, k, v) => { if (!/^\d{4}-\d\d$/.test(m) || !v) return; const o = M.get(m) || { m, inc: 0, fv: 0, cost: 0, per: 0, ns: 0 }; o[k] += v; M.set(m, o); };
+      if (V.per) plPers().forEach((v, m) => { add(m, 'per', v); add(m, 'cost', v); });
+      if (V.ns) plNote().forEach((v, m) => { add(m, 'ns', v); add(m, 'cost', v); });
       AREAS.forEach(a => groupBy(D[a.k], ovMonthOf[a.k]).forEach((arr, m) => add(m, 'cost', ovVal[a.k](arr, m))));
       if (settoreId() !== 'veicoli') faRows().forEach(r => { let lk = null; try { lk = faLink(r); } catch {} if (!lk || !lk.rows || !lk.rows.length) add(String(r.data).slice(0, 7), 'cost', num(r.imponibile)); });
       if (modOn('vendite')) GX.fv().forEach(f => add(String(f.data).slice(0, 7), 'fv', num(f.imponibile)));
@@ -10565,7 +10619,7 @@
     ch.onmousemove = ch.onpointerdown = e => {
       const h = e.target.closest && e.target.closest('[data-i]'); if (!h) { tip.hidden = true; return; }
       const x = CH[+h.dataset.i], mg = x.ric ? x.ut / x.ric * 100 : 0;
-      tip.innerHTML = `<b>${esc(mLabel(x.m))}</b>${x.m === cur ? '<small>mese in corso</small>' : ''}<div><i class="r"></i>Ricavi<span>${esc(eur0(x.ric))}</span></div><div><i class="c"></i>Costi<span>${esc(eur0(x.cost))}</span></div><div class="u${x.ut < 0 ? ' neg' : ''}"><i class="u"></i>Utile<span>${esc(eur0(x.ut))}</span></div><small>margine ${fmtNum(mg, 1)}%</small>`;
+      tip.innerHTML = `<b>${esc(mLabel(x.m))}</b>${x.m === cur ? '<small>mese in corso</small>' : ''}<div><i class="r"></i>Ricavi<span>${esc(eur0(x.ric))}</span></div><div><i class="c"></i>Costi<span>${esc(eur0(x.cost))}</span></div>${x.per ? `<small>di cui personale ${esc(eur0(x.per))}</small>` : ''}<div class="u${x.ut < 0 ? ' neg' : ''}"><i class="u"></i>Utile<span>${esc(eur0(x.ut))}</span></div><small>margine ${fmtNum(mg, 1)}%</small>`;
       tip.hidden = false;
       const c = ml + (+h.dataset.i + .5) * bw, tw = tip.offsetWidth; tip.style.left = Math.max(0, Math.min(svg.clientWidth - tw, c - tw / 2)) + 'px';
     };
@@ -10590,7 +10644,7 @@
       <div class="pl-h"><div><h3>Ricavi, costi e utile</h3><span class="muted small">IVA esclusa · ${esc(per)}</span></div><div class="pl-lg"><span class="r"><i></i>Ricavi</span><span class="c"><i></i>Costi</span><span class="u"><i></i>Utile</span></div></div>
       <div class="pl-k">
         <div class="pl-kr"><span>Ricavi</span><b data-plk="0">0 €</b><small>${[S('inc') ? `incassi ${eur0(S('inc'))}` : '', S('fv') ? `fatture ${eur0(S('fv'))}` : ''].filter(Boolean).join(' · ')} ${prev ? dl(R, prev.ric, true) : ''}</small></div>
-        <div class="pl-kc"><span>Costi</span><b data-plk="1">0 €</b><small>tutte le aree di spesa ${prev ? dl(C, prev.cost, false) : ''}</small></div>
+        <div class="pl-kc"><span>Costi</span><b data-plk="1">0 €</b><small>${S('per') || S('ns') ? [`acquisti e servizi ${eur0(C - S('per') - S('ns'))}`, S('per') ? `personale ${eur0(S('per'))}` : '', S('ns') ? `note spese ${eur0(S('ns'))}` : ''].filter(Boolean).join(' · ') : 'tutte le aree di spesa'} ${prev ? dl(C, prev.cost, false) : ''}${isOwnerU() && (modOn('dipendenti') || modOn('notespese')) ? '<button type="button" class="link" data-plvoci>cosa conta</button>' : ''}</small></div>
         <div class="pl-ku ${U < 0 ? 'neg' : ''}"><span>Utile</span><b data-plk="2">0 €</b><small>margine ${fmtNum(mg, 1)}% ${prev ? dl(U, prev.ut, true) : ''}</small></div>
       </div>
       <div class="pl-ch" data-plw="${plWidth()}">${chart}<div class="pl-tip" hidden></div></div>
@@ -10601,6 +10655,7 @@
     const L = plModel(), sel = ovP ? L.filter(x => x.m === ovP) : L.slice(-12), S = k => sel.reduce((s, x) => s + x[k], 0);
     const V = [S('ric'), S('cost'), S('ric') - S('cost')];
     $$('[data-plk]', body).forEach(el => { el._v = 0; countTo(el, V[+el.dataset.plk], eur0); });
+    const pv = $('[data-plvoci]', body); if (pv) pv.onclick = plVociForm;
     const ch = $('.pl-ch', body); if (ch) { const CH = L.slice(-12), W = plWidth(); if (Math.abs(W - +ch.dataset.plw) > 12) { ch.dataset.plw = W; ch.classList.add('pl-still'); const t = $('.pl-tip', ch); ch.innerHTML = plChart(CH, W); ch.appendChild(t); } plTip(ch, CH);
       if (!ch._rs) { ch._rs = 1; let tm; addEventListener('resize', () => { clearTimeout(tm); tm = setTimeout(() => { const c = $('.pl-ch'); if (!c) return; const W2 = plWidth(); if (Math.abs(W2 - +c.dataset.plw) <= 12) return; const L2 = plModel().slice(-12), t2 = $('.pl-tip', c); c.dataset.plw = W2; c.classList.add('pl-still'); c.innerHTML = plChart(L2, W2); c.appendChild(t2); plTip(c, L2); }, 150); }); } }
   }

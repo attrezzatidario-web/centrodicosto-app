@@ -4638,3 +4638,19 @@ mark { background: color-mix(in srgb, #f5b301 40%, transparent); color: inherit;
 .avv .btn { flex: none; align-self: center; }
 @keyframes avvin { from { opacity: 0; transform: translateY(-10px); } }
 @media (max-width: 520px) { .avv { flex-wrap: wrap; } .avv .btn { width: 100%; } }
+/* v349: saldo ferie per anno e residui dell'anno prima */
+.dp-sah { flex-wrap: wrap; gap: 8px; } .dp-sah .dp-nav { flex: 0 1 auto; } .dp-sah h3 { margin: 0; min-width: 104px; text-align: center; }
+.dp-res { display: flex; flex-direction: column; }
+.dp-rr { display: grid; grid-template-columns: minmax(0, 1fr) 120px 120px; gap: 10px; align-items: end; padding: 9px 0; border-bottom: 1px solid var(--line); }
+.dp-rr:last-child { border-bottom: 0; } .dp-rr > span { align-self: center; min-width: 0; } .dp-rr b { display: block; font-size: 14px; } .dp-rr small { color: var(--muted); font-size: 12px; } .dp-rr .f { margin: 0; }
+@media (max-width: 560px) { .dp-rr { grid-template-columns: 1fr 1fr; } .dp-rr > span { grid-column: 1 / -1; } }
+/* v349: voci dei costi nel riquadro «Ricavi, costi e utile» */
+.pl-kc small .link { font-size: inherit; padding: 0; min-height: 0; }
+/* v349: tra 761 e 1240 px (tablet in orizzontale, finestre strette) le tabelle di GLS, Gasolio e Fatture restano dentro la scheda */
+@media (min-width: 761px) and (max-width: 1240px) {
+  #gl-ship, #ga-list, #fa-list { overflow-x: auto; overscroll-behavior-x: contain; }
+  .gl-st { font-size: 13px; } .gl-st th { white-space: normal; letter-spacing: .02em; font-size: 11px; vertical-align: bottom; }
+  .gl-st th, .gl-st td { padding-left: 6px; padding-right: 6px; } .gl-st .m2 { white-space: normal; } .gl-st .gv-plate { white-space: nowrap; }
+  #gl-ship .gl-st :is(th, td):nth-child(8), #gl-ship .gl-st :is(th, td):nth-child(11) { display: none; }
+}
+@media (min-width: 701px) and (max-width: 1240px) { .ns-don { flex-wrap: wrap; justify-content: center; } .ns-leg { flex: 1 1 170px; } .ns-leg span { min-width: 0; overflow-wrap: anywhere; } }

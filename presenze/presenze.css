@@ -426,3 +426,6 @@ button { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 .pz-lt { padding-top: 8px; }
 .pz-demo { width: fit-content; max-width: 100%; margin: 0 auto 4px; padding: 5px 12px; border-radius: 999px; font-size: 12px; font-weight: 600; }
 @media (prefers-reduced-motion: reduce) { .pz-top, .pz-ct, .pz-who div { transition: none; } }
+/* v349: avvisi (timbrature non inviate, turno di ieri aperto) */
+.pz-warn { border-left: 4px solid var(--danger); } .pz-warn.soft { border-left-color: var(--pause); }
+.pz-warn b { display: block; font-size: 15px; } .pz-warn p { margin: 5px 0 0; font-size: 13.5px; color: var(--ink-2); } .pz-warn .pz-btn { margin-top: 12px; }

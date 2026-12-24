@@ -29,14 +29,15 @@
   const svg = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${IC[k] || ''}</svg>`;
 
   let url = LS.get('cdc_url', '') || SCRIPT_URL; if (url === 'local') url = SCRIPT_URL;
-  let tok = LS.get('cdc_tok', ''), me = LS.get('cdc_me', null), M = null, DEMO = false, tab = 'oggi', mon = '', off = 0, clockT = 0, D0 = null;
+  let tok = LS.get('cdc_tok', ''), me = LS.get('cdc_me', null), M = null, DEMO = false, tab = 'oggi', mon = '', off = 0, clockT = 0, D0 = null, SV = LS.get('cdc_pz_v', '');
+  const O = window.CDC_ORE; // v349: feste, turni e saldi in ore.js (gli stessi conti del gestionale)
 
   /* ---------- rete ---------- */
   class AuthErr extends Error {}
   const device = () => ((navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '') + (matchMedia('(max-width: 640px)').matches ? ' · telefono' : '') + ' · Presenze';
   async function post(action, extra = {}) {
     const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action, token: tok, ...extra }), credentials: 'omit', referrerPolicy: 'no-referrer' });
-    const j = await r.json();
+    const j = await r.json(); if (j.v) { SV = j.v; LS.set('cdc_pz_v', SV); }
     if (!j.ok && j.auth) throw new AuthErr(j.error || 'Sessione scaduta: entra di nuovo');
     if (!j.ok) throw new Error(/sconosciuta/i.test(j.error || '') ? 'Il gestionale va aggiornato (script Google cdc-5.5) per usare questa funzione' : j.error || 'Operazione non riuscita');
     return j.result;
@@ -53,11 +54,11 @@
     D0.presenze.push(...extra.p.filter(p => p.dip === 'dpd1')); D0.assenze.push(...extra.a); D0.assenze = D0.assenze.filter(a => !extra.del.includes(a.id));
   }
   const demoSave = (k, v) => { const x = LS.get('cdc_pz_demo', { p: [], a: [], del: [] }); x[k].push(v); LS.set('cdc_pz_demo', x); };
-  const NEXT = { '': ['in'], out: ['in'], in: ['pausa', 'out'], rientro: ['pausa', 'out'], pausa: ['rientro', 'out'] };
+  const NEXT = O.NEXT;
   function demoMe() {
     const d = D0.dipendenti[0], n = new Date(), oggi = ymd(n), from = addD(oggi, -70);
-    const P = D0.presenze.filter(p => p.dip === d.id && p.data >= from), T = P.filter(p => p.data === oggi).sort((a, b) => String(a.ora).localeCompare(String(b.ora))), last = T.length ? T[T.length - 1].tipo : '';
-    return { dip: { id: d.id, nome: d.nome, cognome: d.cognome, mansione: d.mansione, sede: d.sede, ore: d.ore, ferie: d.ferie, permessi: d.permessi, assunzione: d.assunzione, foto: d.foto || '' }, oggi, ora: `${pad(n.getHours())}:${pad(n.getMinutes())}:${pad(n.getSeconds())}`, stato: last, next: NEXT[last] || ['in'],
+    const P = D0.presenze.filter(p => p.dip === d.id && p.data >= from), T = O.stato(P, { oggi, min: n.getHours() * 60 + n.getMinutes() }), last = T.stato;
+    return { dip: { id: d.id, nome: d.nome, cognome: d.cognome, mansione: d.mansione, sede: d.sede, ore: d.ore, ferie: d.ferie, permessi: d.permessi, assunzione: d.assunzione, foto: d.foto || '' }, oggi, ora: `${pad(n.getHours())}:${pad(n.getMinutes())}:${pad(n.getSeconds())}`, stato: last, next: T.next,
       mezzi: D0.mezzi, rif: D0.rif.slice(0, 6), presenze: P, assenze: D0.assenze.filter(a => a.dip === d.id), set: D0.config.pzSet || {}, ns: (() => { const me0 = d.id, car = (D0.carte || []).filter(c => c.dip === me0 && c.stato !== 'bloccata'), fo = (D0.fondi || []).filter(f => f.dip === me0), sp = D0.nsMine || []; return { attivo: !!(car.length || fo.length), carte: car.map(c => ({ id: c.id, nome: c.nome, ultime4: c.ultime4, tipo: c.tipo, colore: c.colore })), contanti: fo.length ? fo.reduce((t, f) => t + Number(f.importo || 0), 0) - sp.filter(x => x.metodo === 'contanti' && x.stato !== 'rifiutata').reduce((t, x) => t + x.importo, 0) : null, spese: sp, cat: ['Carburante', 'Pasti e trasferte', 'Materiale e attrezzatura', 'Pedaggi e parcheggi', 'Altro'], centri: [] }; })(), azienda: (D0.config.azienda && D0.config.azienda.nome) || 'Azienda demo', user: me };
   }
   async function call(action, extra = {}) {
@@ -76,34 +77,25 @@
 
   /* ---------- calcoli ---------- */
   const set = () => Object.assign({ giorni: 5, geo: false }, (M && M.set) || {});
-  const workday = s => { const g = parseD(s).getDay(); return set().giorni >= 6 ? g !== 0 : g !== 0 && g !== 6; };
-  const workDays = (a, b) => { let n = 0; for (let d = a; d <= b; d = addD(d, 1)) if (workday(d)) n++; return n; };
+  const workday = s => O.lavorativo(s, set());
+  const workDays = (a, b) => O.giorniLav(a, b, set());
+  const srv549 = () => DEMO || SV >= 'cdc-5.49'; // lo script accetta l'uscita dopo mezzanotte e le timbrature inviate in ritardo
   const srvNow = () => new Date(Date.now() + off);
   const today = () => M ? M.oggi : ymd(new Date());
-  const punches = day => M.presenze.filter(p => String(p.data).slice(0, 10) === day).sort((a, b) => String(a.ora).localeCompare(String(b.ora)));
-  function work(day) {
-    const L = punches(day); let m = 0, st = null, pause = 0, pst = null;
-    L.forEach(p => { const t = tmin(p.ora); if (p.tipo === 'in' || p.tipo === 'rientro') { if (pst != null) { pause += t - pst; pst = null; } st = t; } else { if (st != null) { m += t - st; st = null; } if (p.tipo === 'pausa') pst = t; } });
-    const live = day === today(), n = srvNow(), nm = n.getHours() * 60 + n.getMinutes() + n.getSeconds() / 60;
-    if (st != null && live) m += nm - st;
-    if (pst != null && live) pause += nm - pst;
-    return { min: Math.max(0, m), pause, L, open: st != null, anom: st != null && !live };
-  }
+  const ora0 = () => { const n = srvNow(); return { oggi: ymd(n), min: n.getHours() * 60 + n.getMinutes() + n.getSeconds() / 60 }; };
+  const VUOTO = { min: 0, pause: 0, L: [], open: false, anom: false };
+  // ore di un giorno: quelle del turno cominciato quel giorno, anche se finisce il giorno dopo
+  const work = day => O.turni(M.presenze, ora0()).get(day) || VUOTO;
+  const oraT = (p, day) => String(p.ora).slice(0, 5) + (String(p.data).slice(0, 10) > day ? ' (+1)' : '');
   const absOn = day => M.assenze.find(a => (a.stato === 'approvata' || a.stato === 'comunicata') && a.dal <= day && (a.al || a.dal) >= day);
-  function saldo() {
-    const d = M.dip, y = today().slice(0, 4), ass = d.assunzione && String(d.assunzione).slice(0, 4) === y ? parseD(d.assunzione) : null, k = ass ? (12 - ass.getMonth()) / 12 : 1;
-    const fs = Math.round((Number(d.ferie) || 26) * k * 10) / 10, ps = Math.round((Number(d.permessi) || 32) * k * 10) / 10, A = M.assenze.filter(a => String(a.dal).slice(0, 4) === y);
-    const fg = A.filter(a => a.tipo === 'ferie' && a.stato === 'approvata').reduce((s, a) => s + workDays(a.dal, a.al || a.dal), 0);
-    const fa = A.filter(a => a.tipo === 'ferie' && a.stato === 'attesa').reduce((s, a) => s + workDays(a.dal, a.al || a.dal), 0);
-    const pg = A.filter(a => a.tipo === 'permesso' && a.stato === 'approvata').reduce((s, a) => s + (Number(a.ore) || 0), 0);
-    return { fs, fg, fa, fr: fs - fg, ps, pg, pr: ps - pg };
-  }
+  const saldo = () => { const y = today().slice(0, 4); return O.saldo(M.dip, M.assenze, y, set(), (M.res || {})[y]); }; // M.res: residui dell'anno prima (script cdc-5.49)
 
   /* ---------- schermate ---------- */
   function show(id) { ['pz-login', 'pz-pwset', 'pz-app'].forEach(x => { $('#' + x).hidden = x !== id; }); $('#pz-boot').hidden = true; }
   function setM(m) {
-    M = m; const [y, mo, d] = m.oggi.split('-').map(Number), [h, mi, s] = String(m.ora).split(':').map(Number);
+    M = withPend(m); const [y, mo, d] = m.oggi.split('-').map(Number), [h, mi, s] = String(m.ora).split(':').map(Number);
     off = new Date(y, mo - 1, d, h, mi, s || 0).getTime() - Date.now();
+    Object.assign(M, nextOf());
     if (!mon) mon = m.oggi.slice(0, 7);
     $('#pz-name').textContent = `${m.dip.nome || ''} ${m.dip.cognome || ''}`.trim();
     $('#pz-org').textContent = [m.azienda, m.dip.mansione].filter(Boolean).join(' · ');
@@ -112,14 +104,12 @@
     const nsOn = !!(m.ns && m.ns.attivo); const nt = $('.pz-tabs [data-tab=spese]'); if (nt) nt.hidden = !nsOn; if (!nsOn && tab === 'spese') tab = 'oggi';
     const np = nsOn ? (m.ns.spese || []).filter(x => x.stato === 'inviata').length : 0; const nb = $('#pz-nsb'); if (nb) { nb.hidden = !np; nb.textContent = np; }
     $('#pz-demo').hidden = !DEMO;
-    if (!DEMO && !m.stale && me) LS.set('cdc_pz_cache', { u: me.email, m });
+    if (!DEMO && !m.stale && me) LS.set('cdc_pz_cache', { u: me.email, m: { ...m, presenze: m.presenze.filter(p => !p.pending) } });
   }
   // v128: all'apertura mostra subito l'ultima copia salvata sul telefono, poi la aggiorna dal server in sottofondo
   function fromCache() {
     const c = LS.get('cdc_pz_cache', null); if (!c || !me || c.u !== me.email || !c.m || !c.m.dip) return false;
     const n = new Date(), m = { ...c.m, oggi: ymd(n), ora: `${pad(n.getHours())}:${pad(n.getMinutes())}:${pad(n.getSeconds())}`, stale: true };
-    const T = (m.presenze || []).filter(p => String(p.data).slice(0, 10) === m.oggi).sort((a, b) => String(a.ora).localeCompare(String(b.ora))), last = T.length ? T[T.length - 1].tipo : '';
-    m.stato = last; m.next = NEXT[last] || ['in'];
     setM(m); render(); return true;
   }
   const syncing = on => { const t = $('.pz-top'); if (t) t.classList.toggle('sync', !!on); };
@@ -133,10 +123,15 @@
     tick();
   }
   function vOggi() {
-    const w = work(today()), a = absOn(today()), last = w.L.length ? w.L[w.L.length - 1] : null;
-    const st = !last ? (a ? ['abs', ASS[a.tipo] || 'Assenza', 'Oggi risulti assente: buon riposo'] : workday(today()) ? ['idle', 'Non hai ancora timbrato', 'Quando arrivi al lavoro timbra l\'entrata'] : ['idle', 'Oggi è giorno di riposo', 'Se lavori comunque, timbra l\'entrata']) :
-      last.tipo === 'pausa' ? ['pause', 'Sei in pausa', `dalle ${String(last.ora).slice(0, 5)}`] : last.tipo === 'out' ? ['done', 'Giornata conclusa', `uscita alle ${String(last.ora).slice(0, 5)}`] : ['work', 'Sei al lavoro', `dalle ${String(w.L.find(p => p.tipo === 'in').ora).slice(0, 5)}`];
-    const nx = M.next.slice(); if (nx.length === 2 && nx[1] === 'out') nx.reverse();
+    const S = O.stato(M.presenze, ora0()), gw = S.notte ? S.day : today(), w = S.notte ? S.w : work(today()), a = absOn(today()), last = w.L.length ? w.L[w.L.length - 1] : null; // S.notte: turno cominciato ieri e ancora aperto
+    const ult = M.presenze.reduce((x, p) => !x || O.ass(p.data, p.ora) > O.ass(x.data, x.ora) ? p : x, null), smonta = !last && ult && ult.tipo === 'out' && String(ult.data).slice(0, 10) === today() ? ult : null, ieri = S.notte ? ' di ieri' : '';
+    const st = smonta ? ['done', 'Turno concluso', `uscita alle ${String(smonta.ora).slice(0, 5)}`] : !last ? (a ? ['abs', ASS[a.tipo] || 'Assenza', 'Oggi risulti assente: buon riposo'] : workday(today()) ? ['idle', 'Non hai ancora timbrato', 'Quando arrivi al lavoro timbra l\'entrata'] : ['idle', O.festa(today(), set()) ? `Oggi è festa: ${O.festa(today(), set())}` : 'Oggi è giorno di riposo', 'Se lavori comunque, timbra l\'entrata']) :
+      last.tipo === 'pausa' ? ['pause', 'Sei in pausa', `dalle ${String(last.ora).slice(0, 5)}`] : last.tipo === 'out' ? ['done', 'Giornata conclusa', `uscita alle ${String(last.ora).slice(0, 5)}`] : ['work', 'Sei al lavoro', `dalle ${String((w.first || w.L[0]).ora).slice(0, 5)}${ieri}`];
+    const nx = M.next.slice(); if (!S.notte && nx.length === 2 && nx[1] === 'out') nx.reverse();
+    const ko = PEND.filter(p => p.ko), att = PEND.filter(p => !p.ko), avv = [
+      ko.length ? `<section class="pz-card pz-warn"><b>${ko.length === 1 ? 'Una timbratura non è stata registrata' : `${ko.length} timbrature non sono state registrate`}</b>${ko.map(p => `<p>${esc(TIPI[p.tipo])} delle ${String(p.ora).slice(0, 5)} di ${p.data === today() ? 'oggi' : esc(dLong(p.data))}: ${esc(p.ko)}</p>`).join('')}<p>Avvisa il titolare: la può inserire lui a mano.</p><button type="button" class="pz-btn wide" data-pendok>Ho capito</button></section>` : '',
+      att.length && RETE ? `<section class="pz-card pz-warn soft"><b>Sei senza rete</b><p>${att.length === 1 ? 'La timbratura è salvata sul telefono e parte' : `${att.length} timbrature sono salvate sul telefono e partono`} da ${att.length === 1 ? 'sola' : 'sole'} appena torna la connessione, con l'ora giusta. Riapri Presenze quando hai rete.</p></section>` : '',
+      S.notte && !srv549() ? `<section class="pz-card pz-warn soft"><b>Il turno di ieri è ancora aperto</b><p>Per l'uscita dopo mezzanotte avvisa il titolare: la inserisce lui a mano.</p></section>` : ''].join('');
     const wk = (() => { const d = parseD(today()), s = addD(today(), -((d.getDay() + 6) % 7)); let t = 0; for (let x = s; x <= today(); x = addD(x, 1)) t += work(x).min; return t; })();
     const target = (Number(M.dip.ore) || 40);
     return `<section class="pz-hero st-${st[0]}">
@@ -144,9 +139,10 @@
         <div class="pz-clock" id="pz-clock">--:--<small>:--</small></div>
         <div class="pz-state"><i></i><b>${esc(st[1])}</b><span>${esc(st[2])}</span></div>
       </section>
-      <section class="pz-actions">${nx.map((k, i) => `<button type="button" class="pz-big ${BTN[k][1]}${i ? ' alt' : ''}" data-timbra="${k}">${svg(BTN[k][1])}<span>${BTN[k][0]}</span></button>`).join('')}${set().geo ? `<p class="pz-geo">${svg('pin')}La timbratura salva la tua posizione</p>` : ''}</section>
-      <section class="pz-card"><div class="pz-ch"><h3>Oggi</h3><span class="pz-live" id="pz-today">${hTxt(w.min)}</span></div>
-        ${w.L.length ? `<ol class="pz-tl">${w.L.map(p => `<li class="t-${esc(p.tipo)}"><b>${String(p.ora).slice(0, 5)}</b><span>${esc(TIPI[p.tipo] || p.tipo)}${p.fonte === 'manuale' ? ' <em>corretta dal titolare</em>' : ''}${p.pending ? ' <em>invio…</em>' : ''}</span></li>`).join('')}${w.open ? '<li class="t-now"><b>adesso</b><span>in corso…</span></li>' : ''}</ol>` : '<p class="pz-empty">Nessuna timbratura oggi</p>'}
+      ${avv}
+      <section class="pz-actions">${nx.map((k, i) => `<button type="button" class="pz-big ${BTN[k][1]}${i ? ' alt' : ''}" data-timbra="${k}">${svg(BTN[k][1])}<span>${S.notte && k === 'in' && nx.length > 1 ? 'Inizia un turno nuovo' : BTN[k][0]}</span></button>`).join('')}${set().geo ? `<p class="pz-geo">${svg('pin')}La timbratura salva la tua posizione</p>` : ''}</section>
+      <section class="pz-card"><div class="pz-ch"><h3>${S.notte ? 'Turno di ieri notte' : 'Oggi'}</h3><span class="pz-live" id="pz-today" data-day="${gw}">${hTxt(w.min)}</span></div>
+        ${w.L.length ? `<ol class="pz-tl">${w.L.map(p => `<li class="t-${esc(p.tipo)}"><b>${oraT(p, gw)}</b><span>${esc(TIPI[p.tipo] || p.tipo)}${p.fonte === 'manuale' ? ' <em>corretta dal titolare</em>' : ''}${p.pending ? ` <em>${p.ko ? 'non registrata' : RETE ? 'da inviare' : 'invio…'}</em>` : ''}</span></li>`).join('')}${w.open ? '<li class="t-now"><b>adesso</b><span>in corso…</span></li>' : ''}</ol>` : '<p class="pz-empty">Nessuna timbratura oggi</p>'}
         ${w.pause >= 1 ? `<p class="pz-sub">Pausa: ${hTxt(w.pause)}</p>` : ''}</section>
       ${(M.mezzi || []).length ? `<section class="pz-card"><div class="pz-ch"><h3>Rifornimenti</h3><span>${esc(M.mezzi.map(m => m.nome || m.targa).join(' · '))}</span></div>
         <button type="button" class="pz-btn primary wide" data-rif>${svg('fuel')}Segna un rifornimento</button>
@@ -161,13 +157,13 @@
     return `<div class="pz-mnav"><button type="button" class="pz-ib" data-mon="-1"${mon <= first ? ' disabled' : ''} aria-label="Mese precedente">‹</button><b>${esc(cap(MESI[m - 1]))} ${y}</b><button type="button" class="pz-ib" data-mon="1"${mon >= today().slice(0, 7) ? ' disabled' : ''} aria-label="Mese successivo">›</button></div>
       <div class="pz-tiles"><div><span>Ore lavorate</span><b>${hm(tot)}</b></div><div><span>Giorni</span><b>${gl}</b></div><div><span>Media al giorno</span><b>${gl ? hm(tot / gl) : '—'}</b></div></div>
       <section class="pz-card pz-days">${days.map(({ day, w, a }) => `<div class="pz-day${workday(day) ? '' : ' we'}${w.anom ? ' an' : ''}"><span class="pz-dd"><b>${parseD(day).getDate()}</b>${GG[parseD(day).getDay()].slice(0, 3)}</span>
-        <span class="pz-dl">${w.L.length ? w.L.map(p => `<em class="p-${esc(p.tipo)}">${String(p.ora).slice(0, 5)}</em>`).join('') : a ? `<em class="p-abs">${esc(ASS[a.tipo])}</em>` : `<small>${workday(day) ? 'nessuna timbratura' : 'riposo'}</small>`}${w.anom ? '<small class="pz-an">manca l\'uscita: avvisa il titolare</small>' : ''}</span>
+        <span class="pz-dl">${w.L.length ? w.L.map(p => `<em class="p-${esc(p.tipo)}">${oraT(p, day)}</em>`).join('') : a ? `<em class="p-abs">${esc(ASS[a.tipo])}</em>` : `<small>${workday(day) ? 'nessuna timbratura' : esc(O.festa(day, set()) || 'riposo')}</small>`}${w.anom ? '<small class="pz-an">manca l\'uscita: avvisa il titolare</small>' : ''}</span>
         <b class="pz-dh">${w.min ? hm(w.min) : ''}</b></div>`).join('') || '<p class="pz-empty">Nessun giorno</p>'}</section>
       <p class="pz-foot">Le timbrature vengono registrate con l'ora del server. Per correggerne una chiedi al titolare.</p>`;
   }
   function vRichieste() {
     const s = saldo(), L = M.assenze.slice().sort((a, b) => String(b.dal).localeCompare(String(a.dal)));
-    return `<div class="pz-tiles"><div><span>Ferie residue</span><b>${nf(s.fr)} <small>gg</small></b><em>${nf(s.fg)} godute${s.fa ? ` · ${nf(s.fa)} in attesa` : ''}</em></div><div><span>Permessi residui</span><b>${nf(s.pr)} <small>h</small></b><em>su ${nf(s.ps)} h</em></div></div>
+    return `<div class="pz-tiles"><div><span>Ferie residue</span><b>${nf(s.fr)} <small>gg</small></b><em>${s.pf ? `${nf(s.pf)} dell'anno scorso · ` : ''}${nf(s.fg)} godute${s.fa ? ` · ${nf(s.fa)} in attesa` : ''}</em></div><div><span>Permessi residui</span><b>${nf(s.pr)} <small>h</small></b><em>su ${nf(s.ps)} h</em></div></div>
       <div class="pz-reqb"><button type="button" class="pz-btn primary" data-req="ferie">${svg('plus')}Chiedi ferie</button><button type="button" class="pz-btn" data-req="permesso">Permesso</button><button type="button" class="pz-btn" data-req="malattia">Malattia</button></div>
       <section class="pz-card"><div class="pz-ch"><h3>Le tue richieste</h3></div>${L.length ? L.map(a => { const st = AST[a.stato] || AST.attesa, n = a.tipo === 'permesso' && Number(a.ore) ? `${nf(Number(a.ore))} ore` : `${workDays(a.dal, a.al || a.dal)} gg`; return `<div class="pz-req"><div><b>${esc(ASS[a.tipo] || a.tipo)} · ${n}</b><small>${a.dal === (a.al || a.dal) ? esc(cap(dLong(a.dal))) : `dal ${esc(dIt(a.dal))} al ${esc(dIt(a.al))}`}${a.motivo ? ' · ' + esc(a.motivo) : ''}</small>${a.risposta ? `<small class="pz-risp">Risposta: ${esc(a.risposta)}</small>` : ''}</div><span class="pz-st ${st[0]}">${st[1]}</span>${a.stato === 'attesa' ? `<button type="button" class="pz-lnk" data-annulla="${esc(a.id)}">Annulla</button>` : ''}</div>`; }).join('') : '<p class="pz-empty">Nessuna richiesta. Quando ne fai una, il titolare riceve un avviso.</p>'}</section>`;
   }
@@ -176,7 +172,7 @@
   function tick() {
     clearTimeout(clockT);
     const c = $('#pz-clock'); if (c) { const n = srvNow(); c.innerHTML = `${pad(n.getHours())}:${pad(n.getMinutes())}<small>:${pad(n.getSeconds())}</small>`; }
-    const t = $('#pz-today'); if (t && M) t.textContent = hTxt(work(today()).min);
+    const t = $('#pz-today'); if (t && M) t.textContent = hTxt(work(t.dataset.day || today()).min);
     if (M && ymd(srvNow()) !== M.oggi && !document.hidden) { refresh(); return; }
     clockT = setTimeout(tick, 1000 - (Date.now() % 1000) + 5);
   }
@@ -195,29 +191,50 @@
     $('#pz-ok').onclick = () => timbra(k);
   }
   const geo = () => new Promise(ok => { if (!navigator.geolocation) return ok(''); navigator.geolocation.getCurrentPosition(p => ok(`${p.coords.latitude.toFixed(5)},${p.coords.longitude.toFixed(5)} ±${Math.round(p.coords.accuracy)}m`), () => ok(''), { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }); });
-  // v129: la timbratura compare subito sul telefono e parte verso il server in sottofondo; l'ora è quella del momento del tocco
-  let PEND = [];
-  const withPend = m => { if (PEND.length) m.presenze = m.presenze.filter(p => !PEND.some(q => q.id === p.id)).concat(PEND); return m; };
-  const nextOf = () => { const T = punches(today()), l = T.length ? T[T.length - 1].tipo : ''; return { stato: l, next: NEXT[l] || ['in'] }; };
+  /* v129: la timbratura compare subito sul telefono e parte verso il server in sottofondo; l'ora è quella del momento del tocco.
+     v349: quelle non ancora arrivate restano scritte sul telefono (anche chiudendo l'app o senza rete) e partono appena si può; se il server le rifiuta resta un avviso */
+  const PK = 'cdc_pz_pend';
+  let PEND = [], RETE = false, inv = false, invT = 0; // RETE: true = manca la connessione
+  const pendLoad = () => { PEND = DEMO || !me ? [] : ((LS.get(PK, {}) || {})[me.email] || []); };
+  const pendSave = () => { if (DEMO || !me) return; const x = LS.get(PK, {}) || {}; if (PEND.length) x[me.email] = PEND; else delete x[me.email]; LS.set(PK, x); };
+  // toglie quelle che risultano già arrivate (la risposta si era persa) e aggiunge le altre a quelle del server
+  function withPend(m) {
+    const srv = (m.presenze || []).filter(p => !p.pending), n0 = PEND.length;
+    PEND = PEND.filter(p => !srv.some(q => q.tipo === p.tipo && Math.abs(O.ass(q.data, q.ora) - O.ass(p.data, p.ora)) < 3)); if (PEND.length !== n0) pendSave();
+    m.presenze = srv.concat(PEND.filter(p => !p.ko)); return m;
+  }
+  const rifai = () => { M = withPend(M); Object.assign(M, nextOf()); }; // dopo un cambiamento sul telefono (l'orologio resta quello del server)
+  const nextOf = () => { const S = O.stato(M.presenze, ora0()); return { stato: S.stato, next: S.notte && !srv549() ? ['in'] : S.next }; };
   async function timbra(k) {
-    const n = srvNow(), p = { id: 'tmp' + Date.now(), data: today(), ora: `${pad(n.getHours())}:${pad(n.getMinutes())}:${pad(n.getSeconds())}`, tipo: k, fonte: 'app', nota: '', pending: true };
-    PEND.push(p); M.presenze = M.presenze.concat([p]); Object.assign(M, nextOf());
-    closeSheet(); render(); toast(`${TIPI[k]} alle ${p.ora.slice(0, 5)}`, true); if (navigator.vibrate) navigator.vibrate(30);
-    const drop = () => { PEND = PEND.filter(q => q !== p); M.presenze = M.presenze.filter(q => q !== p); Object.assign(M, nextOf()); render(); };
-    for (let i = 0; i < 4; i++) {
-      try {
-        const luogo = set().geo && !DEMO ? await geo() : '';
-        if (set().geo && !DEMO && !luogo) throw new Error('Per timbrare serve la posizione: consentila nelle impostazioni del browser e riprova');
-        const r = await call('pzTimbra', { tipo: k, luogo, device: device(), tc: Date.now() + off });
-        PEND = PEND.filter(q => q !== p);
-        if (r.dip) { setM(withPend(r)); if (PEND.length) Object.assign(M, nextOf()); } else { M.presenze = M.presenze.filter(q => q !== p && q.id !== r.fatto.id).concat([r.fatto]); setM({ ...M, oggi: r.oggi, ora: r.ora, ...nextOf(), stale: false }); }
-        render(); return;
-      } catch (e) {
-        if (e instanceof AuthErr) { drop(); return toLogin(e.message); }
-        if (!(e instanceof TypeError) || i === 3) { drop(); toast(netErr(e).replace(/^Nessuna connessione.*/, 'Timbratura non inviata: nessuna connessione, riprova')); return refresh(); }
-        await new Promise(r => setTimeout(r, 2500 * (i + 1)));
+    const n = srvNow(), p = { id: 'tmp' + Date.now(), t: n.getTime(), data: ymd(n), ora: `${pad(n.getHours())}:${pad(n.getMinutes())}:${pad(n.getSeconds())}`, tipo: k, fonte: 'app', nota: '', luogo: '', pending: true };
+    PEND.push(p); pendSave(); rifai(); closeSheet(); render(); toast(`${TIPI[k]} alle ${p.ora.slice(0, 5)}`, true); if (navigator.vibrate) navigator.vibrate(30);
+    if (set().geo && !DEMO) { p.att = 1; p.luogo = await geo(); delete p.att; if (!p.luogo) { PEND = PEND.filter(q => q !== p); pendSave(); rifai(); render(); return toast('Per timbrare serve la posizione: consentila nelle impostazioni del browser e riprova'); } pendSave(); }
+    invia();
+  }
+  // invia le timbrature in attesa, una alla volta e in ordine
+  async function invia() {
+    clearTimeout(invT); if (inv || !me || (!tok && !DEMO)) return; inv = true;
+    try {
+      for (;;) {
+        const p = PEND.find(q => !q.ko); if (!p || p.att) break; const rit = Date.now() + off - p.t;
+        if (!SV && !DEMO) { try { setM(await call('pzMe')); } catch (e) { if (e instanceof AuthErr) return toLogin(e.message); RETE = true; render(); invT = setTimeout(invia, 20000); return; } if (!PEND.includes(p)) continue; }
+        // lo script vecchio, dopo un quarto d'ora, scriverebbe l'ora dell'invio al posto di quella vera
+        if (rit > 14 * 6e4 && !srv549()) { p.ko = 'il telefono è rimasto senza rete troppo a lungo'; pendSave(); rifai(); render(); continue; }
+        try {
+          const r = await call('pzTimbra', { tipo: p.tipo, luogo: p.luogo, device: device(), tc: p.t, rit: rit > 14 * 6e4 ? 1 : 0 });
+          PEND = PEND.filter(q => q !== p); pendSave(); RETE = false;
+          if (r.dip) setM(r); else { M.presenze = M.presenze.filter(q => q.id !== p.id && q.id !== r.fatto.id).concat([r.fatto]); setM({ ...M, oggi: r.oggi, ora: r.ora, stale: false }); }
+          render();
+        } catch (e) {
+          if (e instanceof AuthErr) return toLogin(e.message); // resta sul telefono: parte dopo l'accesso
+          if (e instanceof TypeError) { RETE = true; render(); invT = setTimeout(invia, 20000); return; }
+          // il server l'ha rifiutata: magari era già arrivata (risposta persa), altrimenti resta l'avviso
+          try { setM(await call('pzMe')); } catch {}
+          if (PEND.includes(p)) { p.ko = e.message.charAt(0).toLowerCase() + e.message.slice(1); pendSave(); rifai(); }
+          render();
+        }
       }
-    }
+    } finally { inv = false; }
   }
   function reqForm(tipo) {
     const t = today(), nx = workday(addD(t, 1)) ? addD(t, 1) : addD(t, 3);
@@ -369,6 +386,7 @@
     $('#pz-cp').onsubmit = async ev => { ev.preventDefault(); const f = ev.target; const err = m => { $('#pz-cperr').textContent = m; }; if (f.n1.value !== f.n2.value) return err('Le due password non coincidono'); await busyB(f.querySelector('[type=submit]'), 'Salvo…', async () => { try { const r = await post('changePw', { old: f.old.value, nuova: f.n1.value }); tok = r.token; LS.set('cdc_tok', tok); closeSheet(); toast('Password cambiata', true); } catch (e) { err(netErr(e)); } }); };
   }
   async function logout() {
+    const np = PEND.filter(p => !p.ko).length; if (!DEMO && np && !confirm(`${np === 1 ? 'Una timbratura non è ancora arrivata' : `${np} timbrature non sono ancora arrivate`} al server. ${np === 1 ? 'Parte' : 'Partono'} quando rientri da questo telefono. Uscire lo stesso?`)) return;
     closeSheet();
     if (!DEMO && tok) { try { await post('logout'); } catch {} }
     tok = ''; me = null; M = null; LS.set('cdc_tok', ''); LS.del('cdc_me'); if (DEMO) LS.del('cdc_pz_demo'); DEMO = false;
@@ -379,9 +397,10 @@
   /* ---------- avvio ---------- */
   async function refresh() {
     syncing(true);
-    try { setM(withPend(await call('pzMe'))); if (PEND.length) Object.assign(M, nextOf()); if (!$('#pz-sheet').classList.contains('on')) render(); }
+    try { const r = await call('pzMe'); RETE = false; setM(r); if (!$('#pz-sheet').classList.contains('on')) render(); invia(); }
     catch (e) {
       if (e instanceof AuthErr) return toLogin(e.message);
+      if (e instanceof TypeError && M && PEND.some(p => !p.ko)) { RETE = true; render(); clearTimeout(invT); invT = setTimeout(invia, 20000); return; }
       if (!M) { show('pz-app'); $('#pz-main').innerHTML = `<section class="pz-card pz-msg"><h3>Presenze non disponibile</h3><p>${esc(netErr(e))}</p>${me && (me.ruolo !== 'dipendente' || Object.values(me.sezioni || {}).some(Boolean)) ? '<a class="pz-btn" href="../">Vai al gestionale</a>' : ''}<button type="button" class="pz-btn primary" data-retry>Riprova</button><button type="button" class="pz-lnk" data-m2="out">Esci</button></section>`; $('.pz-tabs').hidden = true; }
       else toast(netErr(e));
     } finally { syncing(false); }
@@ -397,7 +416,7 @@
   async function start() {
     avatarInit();
     if (me && me.mustPw && !DEMO) { show('pz-pwset'); return; }
-    show('pz-app'); $('.pz-tabs').hidden = false;
+    pendLoad(); show('pz-app'); $('.pz-tabs').hidden = false;
     if (DEMO || !fromCache()) $('#pz-main').innerHTML = '<div class="pz-loading"><div class="pz-spin"></div></div>';
     if (DEMO) { try { await demoInit(); } catch { $('#pz-main').innerHTML = '<section class="pz-card pz-msg"><p>Demo non disponibile: controlla la connessione</p></section>'; return; } }
     await refresh();
@@ -440,6 +459,7 @@
     const mn = t.closest('[data-mon]'); if (mn && !mn.disabled) { const [y, m] = mon.split('-').map(Number); mon = ymd(new Date(y, m - 1 + Number(mn.dataset.mon), 1)).slice(0, 7); render(); return; }
     const rq = t.closest('[data-req]'); if (rq) return reqForm(rq.dataset.req);
     if (t.closest('[data-rif]')) return rifForm();
+    if (t.closest('[data-pendok]')) { PEND = PEND.filter(p => !p.ko); pendSave(); rifai(); render(); return invia(); }
     const spn = t.closest('[data-spesa]'); if (spn) return spesaForm(spn.dataset.spesa === 'new' ? '' : spn.dataset.spesa);
     const spd = t.closest('[data-spd]'); if (spd) return spDetail(spd.dataset.spd);
     const spf = t.closest('[data-spf]'); if (spf) { spF = spf.dataset.spf; spN = 30; render(); return; }
@@ -456,6 +476,7 @@
   // barra in alto: trasparente in cima, vetro con titolo piccolo quando si scorre
   { let sc = false; const onS = () => { const v = window.scrollY > 52; if (v !== sc) { sc = v; $('#pz-app').classList.toggle('pz-scr', v); } }; window.addEventListener('scroll', onS, { passive: true }); }
   document.addEventListener('visibilitychange', () => { if (!document.hidden && M) refresh(); });
+  window.addEventListener('online', () => { if (M && !DEMO) refresh(); });
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('../sw.js').catch(() => {});
   boot();
 })();
