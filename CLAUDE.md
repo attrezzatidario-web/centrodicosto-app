@@ -40,7 +40,7 @@ Storage · Utils · Config · Sync (pull/applyOps) · settore e moduli · State 
 4. index.html: bottone `data-pvsup="X"` + host foto in CSP (img-src e connect-src)
 5. tour.js LOGOS · console/mappa.js gruppo 'for' (+ bump mappa.js?v)
 6. Code.gs IMG_HOSTS (foto nei PDF) → lo modifica Dario
-7. Ricerca dell'Inventario: `python3 tools/build_idx.py` (rigenera idx-cataloghi.json) e alza `idx-cataloghi.json?v=` in scatole.js
+7. `python3 tools/build_idx.py`: rigenera la ricerca dell'Inventario (idx-cataloghi.json) e rende UNICI i numeri di articolo tra i cataloghi (se esistono già in un altro, aggiunge un punto: con numeri uguali i prezzi si mescolano). Poi alza `IDX_V` in scatole.js
 
 ## Rilascio (sempre)
 - `git pull --rebase` prima (altre chat pubblicano)

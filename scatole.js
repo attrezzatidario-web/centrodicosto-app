@@ -1091,7 +1091,7 @@
      Prima (v339) la ricerca girava sullo schermo: leggere 70.000 articoli, prepararli e scaricare i cataloghi per le foto
      bloccava la pagina anche per quasi un secondo mentre si scriveva. Ora l'indice (idx-cataloghi.json, con la foto di
      copertina di ogni articolo) si scarica e si prepara nel Worker; lo schermo riceve solo i risultati da mostrare. */
-  const IDX_V = 345;
+  const IDX_V = 352;
   let gf = '', GW = null, gSeq = 0, gLast = null, gBusy = false;
   const GLOAD = {};
   function gWorker() {
