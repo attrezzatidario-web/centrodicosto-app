@@ -5,6 +5,8 @@
   'use strict';
   const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbxExGwxVNa08xHz1zp2BmoGkvT1LX7jj-yfdbzbWckqOBsMxPsISmDdKgDmx4uqwRiW/exec';
   const NEED_V = 'cdc-4.7';
+  const LAST_V = 'cdc-5.49', vn = v => { const m = /(\d+)\.(\d+)/.exec(v || ''); return m ? +m[1] * 1000 + +m[2] : 0; }; // ultima versione dello script e confronto tra versioni (5.6 viene prima di 5.49)
+  const MOD_549 = ['interni', 'cantieri']; // sezioni che lo script salva solo dalla cdc-5.49
   const SET = window.CDC_SETTORI || { list: [], moduli: [], sempre: [], piani: {}, get: () => ({ id: 'altro', n: 'Attività', ic: '' }) };
   const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const LS = { get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }, del(k) { try { localStorage.removeItem(k); } catch {} } };
@@ -60,7 +62,7 @@
   }
   async function load(quiet) {
     syncState('busy');
-    try { const first = !D; D = await post('adminData'); syncState(D.v && D.v >= NEED_V ? 'ok' : 'old'); render(first); return D; }
+    try { const first = !D; D = await post('adminData'); syncState(vn(D.v) >= vn(NEED_V) ? 'ok' : 'old'); render(first); return D; }
     catch (e) { syncState('err'); if (!(e instanceof AuthError) && !quiet) toast(e.message, 'bad'); throw e; }
   }
   // esegue un'azione e aggiorna tutto con i dati che tornano
@@ -206,7 +208,7 @@
     const piani = ['prova', 'base', 'pro'].map(k => ({ k, n: C.filter(w => w.piano === k).length }));
     const newM = M.map(m => C.filter(w => monthKey(w.creato) === m.k).length);
     const firstAcc = U.filter(u => u.cambia && u.stato === 'attivo');
-    const warnV = D.v && D.v < NEED_V ? `<div class="banner warn">${ico('warn')}<div><b>Aggiorna lo script Google alla versione ${NEED_V}</b><span>Ora è la ${esc(D.v)}: pagamenti, registro e permessi funzionano dopo l'aggiornamento.</span></div></div>` : '';
+    const warnV = D.v && vn(D.v) < vn(NEED_V) ? `<div class="banner warn">${ico('warn')}<div><b>Aggiorna lo script Google alla versione ${NEED_V}</b><span>Ora è la ${esc(D.v)}: pagamenti, registro e permessi funzionano dopo l'aggiornamento.</span></div></div>` : '';
     return `${warnV}
     <div class="grid kpis stag">
       ${kpi('Clienti attivi', act.length, '', `${plural(C.length - act.length, 'sospeso', 'sospesi')} · ${plural(C.filter(w => monthKey(w.creato) === M[11].k).length, 'nuovo', 'nuovi')} questo mese`, '', spark(newM), '#clienti')}
@@ -365,6 +367,7 @@
   function modChange(inp) {
     const w = wsOf(drawerId); if (!w) return;
     const info = wsInfo[w.codice] || (wsInfo[w.codice] = {}), cur = modState(w);
+    if (MOD_549.includes(inp.dataset.mod) && vn(D.v) < vn(LAST_V)) { inp.checked = !inp.checked; toast(`Per accendere o spegnere questa sezione aggiorna prima lo script Google alla ${LAST_V}`, 'bad'); return; }
     cur[inp.dataset.mod] = inp.checked;
     if (inp.dataset.mod === 'vendite' && inp.checked && !cur.clienti) { cur.clienti = true; const c = $('[data-mod="clienti"]'); if (c) c.checked = true; toast('Accesa anche «Clienti»: serve per DDT e fatture'); }
     if (inp.dataset.mod === 'interni' && inp.checked && !cur.magazzino) { cur.magazzino = true; const g = $('[data-mod="magazzino"]'); if (g) g.checked = true; toast('Accesa anche «Magazzino»: serve per i documenti interni'); }
@@ -590,7 +593,7 @@
         <div class="set-r"><div><b>Aspetto</b><small>Chiaro, scuro o come il dispositivo</small></div><div class="segm">${[['auto', 'Auto'], ['light', 'Chiaro'], ['dark', 'Scuro']].map(([k, l]) => `<button type="button" data-theme="${k}" class="${th === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
         <div class="set-r"><div><b>Indirizzo del gestionale</b><small>${esc(app)}</small></div><button class="btn sm ghost" type="button" data-copy="${esc(app)}">${ico('copy')} Copia</button></div>
         <div class="set-r"><div><b>Indirizzo della Console</b><small>${esc(con)} · non darlo ai clienti</small></div><button class="btn sm ghost" type="button" data-copy="${esc(con)}">${ico('copy')} Copia</button></div>
-        <div class="set-r"><div><b>Script Google</b><small>versione ${esc(D.v || 'precedente alla cdc-4.7')}${D.v && D.v >= NEED_V ? ' · aggiornato' : ' · da aggiornare'}</small></div><span class="pill ${D.v && D.v >= NEED_V ? 'ok' : 'warn'}">${D.v && D.v >= NEED_V ? 'OK' : 'Aggiorna'}</span></div>
+        <div class="set-r"><div><b>Script Google</b><small>versione ${esc(D.v || 'precedente alla cdc-4.7')}${vn(D.v) >= vn(LAST_V) ? ' · aggiornato' : ` · da aggiornare alla ${LAST_V}`}</small></div><span class="pill ${vn(D.v) >= vn(LAST_V) ? 'ok' : 'warn'}">${vn(D.v) >= vn(LAST_V) ? 'OK' : 'Aggiorna'}</span></div>
         <div class="set-r"><div><b>Esci dalla Console</b><small>Su questo dispositivo</small></div><button class="btn sm" type="button" data-act="logout">${ico('out')} Esci</button></div>
         <p class="muted small">Sul telefono puoi aggiungere la Console alla schermata Home: si apre come un'app separata dal gestionale.</p>
       </div></div>`;

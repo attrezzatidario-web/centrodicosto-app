@@ -187,11 +187,11 @@
       const ticks = [6, 8, 10, 12, 14, 16, 18, 20, 22];
       return `<div class="card dp-pc">${head}
         <div class="dp-tw"><table class="dp-t dp-day"><thead><tr><th>Dipendente</th><th>Entrata</th><th>Uscita</th><th class="r">Pausa</th><th class="r">Ore</th><th class="dp-axh"><div class="dp-ax">${ticks.map(h => `<span style="left:${((h * 60 - AXS) / (AXE - AXS) * 100).toFixed(2)}%">${h}</span>`).join('')}</div></th>${canW() ? '<th></th>' : ''}</tr></thead><tbody>
-        ${rows.map(({ d, w, a }) => `<tr><td><div class="dp-who">${av(d, 'sm')}<span><b>${esc(nameOf(d))}</b><small>${a ? esc(ASS[a.tipo][0]) : w.anom ? '<em class="dp-an">manca l\'uscita</em>' : w.L.length ? w.L.map(p => `${oraT(p, S.day)} ${TIPI[p.tipo] ? TIPI[p.tipo].toLowerCase() : p.tipo}${p.fonte === 'manuale' ? '*' : ''}`).join(' · ') : workday(S.day) ? 'nessuna timbratura' : esc(festa(S.day) || 'riposo')}</small></span></div></td>
+        ${rows.map(({ d, w, a }) => `<tr><td><div class="dp-who">${av(d, 'sm')}<span><b>${esc(nameOf(d))}</b><small>${a ? esc(ASS[a.tipo][0]) : w.anom ? '<em class="dp-an">manca l\'uscita</em>' : w.L.length ? w.L.map(p => `${oraT(p, S.day)} ${TIPI[p.tipo] ? TIPI[p.tipo].toLowerCase() : p.tipo}${segno(p)}`).join(' · ') : workday(S.day) ? 'nessuna timbratura' : esc(festa(S.day) || 'riposo')}</small></span></div></td>
           <td class="num">${w.first ? String(w.first.ora).slice(0, 5) : '—'}</td><td class="num">${w.end ? oraT(w.end, S.day) : w.open && !w.anom ? '<span class="chip paid">in corso</span>' : '—'}</td>
           <td class="r num">${w.pause ? hm(w.pause) : '—'}</td><td class="r num"><b>${w.min ? hm(w.min) : '—'}</b></td><td class="dp-axc">${a && !w.L.length ? `<div class="dp-bar2 abs"><span>${esc(ASS[a.tipo][0])}</span></div>` : bar(w, S.day)}</td>
           ${canW() ? `<td class="dp-go"><button type="button" class="btn sm" data-dp="fix:${esc(d.id)}:${S.day}">Correggi</button></td>` : ''}</tr>`).join('')}
-        </tbody></table></div><p class="muted small dp-note">* timbratura inserita o corretta a mano</p></div>`;
+        </tbody></table></div><p class="muted small dp-note">* timbratura inserita o corretta a mano · ° timbrata senza rete e arrivata dopo</p></div>`;
     }
     const [y, m] = S.mon.split('-').map(Number), last = new Date(y, m, 0).getDate(), Ms = A.map(d => ({ d, M: month(d, S.mon) }));
     return `<div class="card dp-pc">${head}
@@ -275,7 +275,7 @@
     const M = month(d, S.pvMon);
     return `<div class="card"><div class="dp-ph"><div class="dp-nav"><button type="button" class="icon-btn" data-dp="pvprev">‹</button><b>${esc(mLbl(S.pvMon))}</b><button type="button" class="icon-btn" data-dp="pvnext"${S.pvMon >= today().slice(0, 7) ? ' disabled' : ''}>›</button></div><span class="muted small">${hm(M.tot)} in ${M.gl} ${M.gl === 1 ? 'giorno' : 'giorni'}${M.extra >= 30 ? ` · ${hm(M.extra)} di straordinario` : ''}</span></div>
       <div class="dp-days">${M.days.filter(x => x.day <= today()).reverse().map(x => `<div class="dp-dr${workday(x.day) ? '' : ' we'}${x.w.anom ? ' an' : ''}"><span class="dp-dd"><b>${parseD(x.day).getDate()}</b>${GG[parseD(x.day).getDay()]}</span>
-        <span class="dp-dl">${x.w.L.length ? x.w.L.map(p => `<span class="dp-pu ${esc(p.tipo)}">${oraT(p, x.day)} ${esc((TIPI[p.tipo] || p.tipo).toLowerCase())}${p.fonte === 'manuale' ? '*' : ''}</span>`).join('') : x.a ? `<span class="chip">${esc(ASS[x.a.tipo][0])}</span>` : `<span class="muted small">${workday(x.day) ? 'nessuna timbratura' : esc(festa(x.day) || 'riposo')}</span>`}${x.w.anom ? '<em class="dp-an">manca l\'uscita</em>' : ''}</span>
+        <span class="dp-dl">${x.w.L.length ? x.w.L.map(p => `<span class="dp-pu ${esc(p.tipo)}">${oraT(p, x.day)} ${esc((TIPI[p.tipo] || p.tipo).toLowerCase())}${segno(p)}</span>`).join('') : x.a ? `<span class="chip">${esc(ASS[x.a.tipo][0])}</span>` : `<span class="muted small">${workday(x.day) ? 'nessuna timbratura' : esc(festa(x.day) || 'riposo')}</span>`}${x.w.anom ? '<em class="dp-an">manca l\'uscita</em>' : ''}</span>
         <b class="dp-dh2">${x.w.min ? hm(x.w.min) : ''}</b>${canW() ? `<button type="button" class="btn sm ghost" data-dp="fix:${esc(d.id)}:${x.day}">${svg('edit')}</button>` : ''}</div>`).join('')}</div></div>`;
   }
   function dFerie(d) {
@@ -463,7 +463,7 @@ else{l.onclick=e=>{const d=e.target.closest('[data-i]');if(d){const p=P[+d.datas
   function bind(el) {
     const re = () => render(el, C);
     el.addEventListener('click', async ev => {
-      const t = ev.target, b = t.closest('[data-dp]'); if (!b || (b.tagName === 'TR' && t.closest('button'))) { if (!b) { const pv = t.closest('.dp-p3 [data-pv]'); if (pv) { pv.parentElement.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === pv)); S.aperm = permFromUI(); S.apermDip = S.det; } } if (!b) return; }
+      const t = ev.target, b = t.closest('[data-dp]'); if (!b || (b.tagName === 'TR' && t.closest('button'))) { if (!b) { const pv = t.closest('.dp-p3 [data-pv]'); if (pv) { pv.parentElement.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === pv)); permLink(pv.parentElement.dataset.perm, pv.dataset.pv); S.aperm = permFromUI(); S.apermDip = S.det; } } if (!b) return; }
       const [k, a1, a2] = b.dataset.dp.split(':');
       if (k === 'tab') { S.tab = a1; S.det = ''; re(); window.scrollTo(0, 0); }
       else if (k === 'fst') { S.fst = a1; re(); }
@@ -553,6 +553,15 @@ else{l.onclick=e=>{const d=e.target.closest('[data-i]');if(d){const p=P[+d.datas
     const c = $('#sheet-body [data-dpc]'); if (c) c.onclick = () => { (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(() => C.toast('Link copiato'), () => C.toast(u)); };
   }
   // ---- accessi (azioni sul server) ----
+  const segno = p => p.fonte === 'manuale' ? '*' : /^senza rete/i.test(p.nota || '') ? '°' : ''; // ° = timbrata senza rete, arrivata più tardi (la nota dice quando)
+  // sezioni che da sole non funzionano: i documenti interni usano gli articoli del Magazzino, i DDT e le fatture l'anagrafica dei Clienti (v350)
+  const SERVE = { interni: 'magazzino', vendite: 'clienti' };
+  function permLink(k, v) { // k = sezione appena cambiata, v = '' | 'r' | 'w'
+    const cur = permFromUI(), T = x => (SECS().find(z => z.k === x) || {}).t || x;
+    const put = (x, val) => { const g = root.querySelector(`.dp-p3[data-perm="${x}"]`); if (!g) return false; g.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.pv === val)); return true; };
+    if (v && SERVE[k] && !cur[SERVE[k]] && put(SERVE[k], 'r')) C.toast(`«${T(k)}» ha bisogno di «${T(SERVE[k])}»: l'ho messa su «Vede»`);
+    if (!v) Object.keys(SERVE).forEach(x => { if (SERVE[x] === k && cur[x] && put(x, '')) C.toast(`Senza «${T(k)}» non funziona «${T(x)}»: tolta anche quella`); });
+  }
   function permFromUI() { const o = {}; root.querySelectorAll('.dp-p3').forEach(g => { const on = g.querySelector('.on'); o[g.dataset.perm] = on ? (on.dataset.pv || false) : false; }); return o; }
   async function accSave() {
     const d = dipOf(S.det); if (!d) return; const u = staffOf(d), kind = (root.querySelector('[name=dp-kind]:checked') || {}).value || 'pz';

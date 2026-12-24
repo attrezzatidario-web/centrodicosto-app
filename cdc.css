@@ -4654,3 +4654,10 @@ mark { background: color-mix(in srgb, #f5b301 40%, transparent); color: inherit;
   #gl-ship .gl-st :is(th, td):nth-child(8), #gl-ship .gl-st :is(th, td):nth-child(11) { display: none; }
 }
 @media (min-width: 701px) and (max-width: 1240px) { .ns-don { flex-wrap: wrap; justify-content: center; } .ns-leg { flex: 1 1 170px; } .ns-leg span { min-width: 0; overflow-wrap: anywhere; } }
+/* v350: messaggio breve per errori e campi mancanti (non è una conferma) */
+.toast .t-ic.no { stroke: #f6b73c; }
+/* v350: telefoni stretti: numeri interi nei riquadri, giorni leggibili nel grafico degli incassi; pulsanti-link senza bordo del browser */
+@media (max-width: 480px) { .gx-k b { font-size: clamp(16px, 5.4vw, 24px); } .mg-k b { font-size: clamp(17px, 5.6vw, 28px); } }
+@media (max-width: 560px) { .in-bars.days .in-b:not(:first-child):not(:nth-child(5n)) span { visibility: hidden; } .in-bars.days .in-b span { white-space: nowrap; } }
+:where(button.link) { border: 0; background: none; padding: 0; font: inherit; cursor: pointer; }
+.pl-k > div { align-content: start; }

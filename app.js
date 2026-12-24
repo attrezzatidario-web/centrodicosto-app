@@ -1,4 +1,4 @@
-/* Centro di Costo — Soluzione Veicolare — app.js */
+/* Centro di Costo — app.js */
 (() => {
   'use strict';
   // v318: pulsante fotocamera nelle ricerche dei Preventivi (gestito da pvCam)
@@ -29,7 +29,7 @@
     ['Elettrico e illuminazione', ['CAVO', 'NASTRO ISOLANTE', 'NASTRO TELATO', 'LAMPION', 'FARO', 'PRESA', 'SPINA', 'PROLUNGA', 'AVVOLGICAVO', 'LED', 'INTERRUTTORE', 'MULTIPRESA', 'CAPICORDA']],
     ['Utensili e attrezzature', ['CHIAVE', 'CHIAVI', 'PINZA', 'CACCIAVITE', 'MARTELLO', 'MAZZETTA', 'CRICCHETTO', 'SET ', 'CASSETTA', 'VALIGETTA', 'CARRELLO', 'CAVALLETTO', 'MARTINETTO', 'SOLLEVATORE', 'TRANSPALLET', 'AVVOLGITUBO', 'TUBO', 'PISTOLA', 'TAGLIERINA', 'TAGLIERNI', 'CUTTER', 'FLESSOMETRO', 'METRO', 'LUCCHETTO', 'INGRASSATORE', 'ARRETRATORE', 'ESTRATTORE', 'TAGLIATUBI', 'COLTELLO', 'USAG', 'BGS', 'KOKEN', 'BENMAN', 'FF GROUP', 'LAMPADA', 'SCALA', 'VASCA', 'TANICA', 'TRAPPOLA', 'SGABELLO', 'BANCO', 'MORSA', 'LIVELLA', 'SPELAFILI', 'ASSORTIMENTO', 'DINAMOMETRICA']]
   ];
-  // v95: le regole cambiano con il settore dell'azienda (settori.js); queste sono quelle di Soluzione Veicolare
+  // v95: le regole cambiano con il settore dell'azienda (settori.js); queste sono quelle del gestionale principale
   let RULES = RULES_VEI;
   let CAT_DEF = [...RULES.map(r => r[0]), 'Altro'];
   function autoCat(desc) {
@@ -157,12 +157,16 @@
   const prodKey = r => { if (!prodIdx) buildProd(); const d = dKey(r), c = cKey(r); if (prodIdx.par.has(d)) return prodIdx.find(d); if (c && prodIdx.par.has(c)) return prodIdx.find(c); return c || d; };
   const artKey = r => String(r.codice || '').trim() ? 'c:' + String(r.codice).trim() : 'd:' + String(r.descrizione || '').trim().toUpperCase().replace(/\s+/g, ' ');
 
+  // v350: la spunta verde solo quando è andata bene; per errori, campi mancanti e cose non permesse c'è il punto esclamativo e il messaggio resta di più
+  const T_OK = /(?:salvat|registrat|aggiunt|eliminat|aggiornat|creat|importat|esportat|copiat|modificat|cambiat|spostat|accettat|pagat|inviat|scaricat|ricevut|annullat|acces|spent|tolt|ripristinat|collegat|applicat|assemblat|smontat|apert|richius|fatt|lett|confermat|duplicat|convertit|pront)[aeio]\b/i;
+  const T_NO = /^(?:scrivi|scegli|seleziona|inserisci|aggiungi|controlla|attenzione|errore|impossibile|nessun|non |prima |sto |riprova|solo |nella demo|nella versione demo)|(?:^|[^\wàèéìòù])(?:non|già|manca|mancano|deve|devono|troppo|troppa|insufficient[ei]|solo il titolare|prima di|elimina prima|salva prima|stesso nome|ha ancora|riprova|errore)(?![\wàèéìòù])/i;
+  const toastNo = m => { const s = String(m).split(/ · |[.:;]/)[0]; return T_NO.test(m) && (!T_OK.test(s) || /(?:^|\s)(?:non|solo)\s/i.test(s)); };
   function toast(msg) {
     if (Date.now() - (toast.no || 0) < 400) return; // v347: appena rifiutata una modifica, «Salvato» non copre il messaggio
-    const t = $('#toast');
-    t.innerHTML = `<svg viewBox="0 0 24 24" class="t-ic"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 10"/></svg><span>${esc(msg)}</span>`;
+    const t = $('#toast'), no = toastNo(msg);
+    t.innerHTML = `<svg viewBox="0 0 24 24" class="t-ic${no ? ' no' : ''}"><circle cx="12" cy="12" r="9"/><path d="${no ? 'M12 7.5v5.5M12 16.3v.01' : 'M8 12.5l2.7 2.7L16 10'}"/></svg><span>${esc(msg)}</span>`;
     t.hidden = false; t.classList.remove('out'); void t.offsetWidth; t.classList.add('in');
-    clearTimeout(toast._t); toast._t = setTimeout(() => { t.classList.add('out'); setTimeout(() => (t.hidden = true), 250); }, 2600);
+    clearTimeout(toast._t); clearTimeout(toast._h); toast._t = setTimeout(() => { t.classList.add('out'); toast._h = setTimeout(() => (t.hidden = true), 250); }, no ? 4200 : 2600);
   }
   const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   let countOff = false; // v132: numeri subito al valore finale (dopo la Dashboard «ferma» non devono ripartire da zero)
@@ -239,7 +243,13 @@
     const no0 = t => { if (quiet !== 2) { toast(t); toast.no = Date.now(); } return false; }; // toast.no: il «Salvato» che segue non copre il rifiuto
     let ok = true;
     if (me && me.ruolo === 'lettura') return no0('Il tuo account è in sola lettura: le modifiche non vengono salvate');
-    if (isDip()) { const no = ops.filter(o => secPerm(opSec(o)) !== 'w'); if (no.length) { ops = ops.filter(o => !no.includes(o)); ok = no0(ops.length ? 'Alcune modifiche non sono permesse dal tuo accesso e non sono state salvate' : 'Il tuo accesso non permette di modificare questi dati'); if (!ops.length) return false; } }
+    if (isDip()) {
+      const no = ops.filter(o => !opOk(o)), S = [...new Set(no.map(o => secTitle(opSec(o)) || 'Impostazioni'))].join(', ');
+      if (no.length) {
+        ops = ops.filter(o => !no.includes(o)); ok = false; if (!ops.length) return no0(`Il tuo accesso non permette di modificare questi dati (${S})`);
+        if (quiet !== 2) { avviso('Salvato solo in parte', `Il tuo accesso non permette di modificare: ${S}. Il resto è salvato. Se serve anche quella parte, chiedi il permesso al titolare.`); toast.no = Date.now(); }
+      }
+    }
     // v347: niente scritture su un valore lungo ancora incompleto, né righe che Google rifiuterebbe (bloccherebbero la coda)
     if (cfgBad.size && ops.some(o => o.sheet === 'Config' && (cfgBad.get(o.action === 'delete' ? o.id : o.row.chiave) || 9) < 4)) return no0('Sto ancora caricando questi dati: riprova tra qualche secondo');
     if (ops.some(o => o.sheet !== 'Config' && o.row && Object.values(o.row).some(v => typeof v === 'string' && v.length > 49500))) { avviso('Documento troppo lungo: non è stato salvato', 'Ha troppe righe per il Foglio Google. Dividilo in due documenti e salvali uno alla volta.'); toast.no = Date.now(); return false; }
@@ -283,8 +293,8 @@
   const isMain = () => !me || !!me.principale;
   // nome e città dell'azienda per intestazioni e PDF (Config «azienda» o dati del gestionale)
   const ORG = {
-    get n() { const a = (db.config || {}).azienda; return (a && a.nome) || (me && me.wsNome) || (isMain() ? 'Soluzione Veicolare S.r.l.' : 'La tua azienda'); },
-    get sede() { const a = (db.config || {}).azienda; return (a && a.citta) || (me && me.wsCitta) || (isMain() ? 'San Cesareo (RM)' : ''); },
+    get n() { const a = (db.config || {}).azienda; return (a && a.nome) || (me && me.wsNome) || 'La tua azienda'; },
+    get sede() { const a = (db.config || {}).azienda; return (a && a.citta) || (me && me.wsCitta) || ''; },
     get foot() { return [this.n, this.sede].filter(Boolean).join(' · '); }, // v116: senza sede non resta il « · » finale
     get N() { return this.n.toUpperCase(); }
   };
@@ -306,8 +316,39 @@
     return 'w';
   }
   const SHEET_SEC = { Movimenti: 'attrezzatura', GLS: 'gls', Gasolio: 'gasolio', Fatture: 'fatture', Clienti: 'clienti', Articoli: 'magazzino', MagMov: 'magazzino', DDT: 'vendite', Vendite: 'vendite', Incassi: 'incassi', Fornitori: 'fornitori', DocForn: 'fornitori', Dipendenti: 'dipendenti', Presenze: 'dipendenti', Assenze: 'dipendenti', Carte: 'notespese', Fondi: 'notespese', Spese: 'notespese', Estratti: 'notespese' };
-  const cfgSec = k => { k = String(k || ''); return /^pv:|^pvClienti$|^pvAcq|^pvLink|^pvList|^persList$|^servizi$|^pvRic|^box:|^bcx:/.test(k) ? 'preventivi' : /^cnt/.test(k) ? 'cantieri' : 'impostazioni'; };
+  const srvV = () => db.v ? +((String(db.v).match(/cdc-5\.(\d+)/) || [])[1] || 0) : 99; // versione dello script Google: cdc-5.N → N (99 = non ancora saputa: prima apertura)
+  // v350: sezioni che permettono a un dipendente di cambiare una voce della Config (ne basta una con «Modifica»): la stessa regola di cfgW in Code.gs (cdc-5.49)
+  function cfgW(k) {
+    k = String(k || '').replace(/~~\d+$/, '');
+    if (k === 'moduli' || k === 'pvfor') return []; // le decide l'amministratore dalla Console
+    if (/^xi:/.test(k)) return ['interni'];
+    if (/^cnt/.test(k)) return ['cantieri'];
+    if (/^pz[A-Z]/.test(k)) return ['dipendenti'];
+    if (/^pv|^pp[A-Z]|AcqInfo$|^persList$|^servizi$|^box:|^bcx:/.test(k)) return ['preventivi'];
+    if (/^kit:|^conf:|^img:|^mg3d|^magazzini$/.test(k)) return ['magazzino'];
+    if (/^gas/.test(k)) return ['gasolio'];
+    if (/^gls/.test(k)) return ['gls'];
+    if (/^ns[A-Z]/.test(k)) return ['notespese'];
+    if (/^centri$|^categorie$/.test(k)) return ['attrezzatura', 'impostazioni'];
+    return ['impostazioni'];
+  }
+  const cfgSec = k => cfgW(k)[0] || 'impostazioni';
   const opSec = op => op.sheet === 'Config' ? cfgSec(op.row ? op.row.chiave : op.id) : (SHEET_SEC[op.sheet] || 'impostazioni');
+  // con lo script più vecchio di cdc-5.49 il server accetta dai dipendenti solo le voci di Preventivi, Cantieri e (dalla 5.46) Documenti interni
+  const cfgOld = k => /^pv:|^pvClienti$|^pvAcq|^pvLink|^pvList|^persList$|^servizi$|^pvRic|^box:|^bcx:|^cnt/.test(k) || (srvV() >= 46 && /^xi:/.test(k));
+  const cfgOk = k => (srvV() >= 49 || cfgOld(String(k || ''))) && cfgW(k).some(s => secPerm(s) === 'w');
+  const canCfg = k => isOwnerU() || (isDip() && cfgOk(k)); // questa persona può cambiare questa voce della Config?
+  // i movimenti di magazzino di un DDT, di una fattura o di un documento interno, e le righe di costo di una fattura fornitore, seguono anche il permesso di quel documento (se la loro sezione si vede)
+  const DOC_SEC = { MagMov: ['vendite', 'interni'], Movimenti: ['fatture', 'fornitori'] };
+  const daDoc = (sh, r) => !!r && (sh === 'MagMov' ? !!String(r.doc || '').trim() : /^Da (fattura|DDT)/.test(String(r.note || '')));
+  function opOk(op) {
+    if (op.sheet === 'Config') return cfgOk(op.row ? op.row.chiave : op.id);
+    const s = SHEET_SEC[op.sheet] || 'impostazioni', D = DOC_SEC[op.sheet]; if (secPerm(s) === 'w') return true;
+    if (srvV() < 49 || !D || !secPerm(s) || !D.some(x => secPerm(x) === 'w')) return false;
+    const id = String(op.row ? op.row.id : op.id), old = (db[KEY[op.sheet]] || []).find(r => String(r.id) === id);
+    return op.action === 'delete' ? !old || daDoc(op.sheet, old) : daDoc(op.sheet, op.row) && (!old || daDoc(op.sheet, old));
+  }
+  const canAll = ops => !isDip() || ops.every(opOk); // per i documenti che vanno salvati tutti interi o per niente
   const AREA_MOD = { gls: 'gls', gas: 'gasolio' };
   // la demo ricorda sul dispositivo il settore scelto; gli altri gestionali lo prendono dal registro «Gestionali»
   const settoreId = () => DEMO ? (LS.get('cdc_demo_set', '') || 'veicoli') : ((me && me.wsSettore) || (isMain() ? 'veicoli' : 'altro'));
@@ -317,20 +358,19 @@
     if (SEZ_TOLTE.includes(k)) return false;
     if (!MOD_K.includes(k)) return true;
     if (!modAvail(k)) return false;
-    if (k === 'notespese' && !modOn('dipendenti')) return false; // servono i dipendenti
+    // servono i dipendenti: a chi ha solo la Nota spese lo script (cdc-5.49) manda i nomi e basta, senza paghe né IBAN
+    if (k === 'notespese' && !(isDip() && srvV() >= 49 ? modSet('dipendenti') : modOn('dipendenti'))) return false;
     if (k === 'interni' && !modOn('magazzino')) return false; // i documenti interni vivono sul magazzino
-    const c = cfg('moduli');
-    if (c && typeof c === 'object' && k in c && !c[k]) return false;
     if (me && !me.admin && me.sezioni && me.sezioni[k] === false) return false; // v102: sezione nascosta a questo utente dalla Console
     if (isDip() && !secPerm(k)) return false;
-    if (c && typeof c === 'object' && k in c) return true;
-    const d = settore().mod || {};
-    return k in d ? !!d[k] : true;
+    return modSet(k);
   }
+  // sezione accesa per questo gestionale, senza guardare i permessi della persona
+  const modSet = k => { const c = cfg('moduli'), d = settore().mod || {}; return c && typeof c === 'object' && k in c ? !!c[k] : k in d ? !!d[k] : true; };
   const areaOn = k => !AREA_MOD[k] || modOn(AREA_MOD[k]);
   let setKey = '';
   function applySettore(force) {
-    const s = settore(), key = [s.id, JSON.stringify(cfg('moduli') || null), DEMO, isMain()].join('|');
+    const s = settore(), key = [s.id, JSON.stringify(cfg('moduli') || null), DEMO, isMain(), srvV() >= 49].join('|');
     if (!force && key === setKey) return false;
     setKey = key;
     RULES = s.cat || RULES_VEI;
@@ -871,7 +911,7 @@
       catch (e) { if (e instanceof AuthError) { ok = false; return; } online = false; if (showToast) toast('Impossibile collegarsi'); }
     });
     pulling = false; if (!ok) return;
-    setSync(); flush();
+    setSync(); flush(); seedMain();
   }
   // legge dal server e unisce ai dati del dispositivo (usata da pull e, prima di inviare, da flush)
   async function readNews(showToast) {
@@ -974,6 +1014,7 @@
     applySettore();
     if (MOD_K.includes(view) && !modOn(view)) { view = 'home'; if (location.hash && location.hash !== '#home') history.replaceState(null, '', '#home'); }
     if (isDip() && view !== 'impostazioni' && !secPerm(view)) { const first = $$('.nav a[data-view]').map(a => a.dataset.view).find(v => v !== 'impostazioni' && (MOD_K.includes(v) ? modOn(v) : secPerm(v))); if (!first && !secPerm('impostazioni') && !sessionStorage.getItem('cdc_stay')) { location.replace('presenze/'); return; } view = first || 'impostazioni'; history.replaceState(null, '', '#' + view); }
+    if (prevView === 'preventivi' && view !== 'preventivi' && pvFresh.size) pvPulisci(true);
     document.body.classList.toggle('view-ro', secPerm(view) === 'r');
     if (view === 'attrezzatura') ccAnim = true;
     if (view === 'home') ovAnim = true;
@@ -1058,7 +1099,7 @@
   async function renderDip() {
     const el = $('#dp-body'); if (!el) return;
     if (!DEMO && !isLocal() && db.v && db.v < 'cdc-5.0') { el.innerHTML = '<div class="card dp-empty"><h3>Aggiorna lo script Google</h3><p>Per salvare dipendenti, timbrature e ferie serve lo script versione cdc-5.0 o successiva: senza aggiornamento i dipendenti inseriti spariscono alla sincronizzazione successiva.</p></div>'; return; }
-    if (!window.CDC_DIP) { el.innerHTML = '<div class="card"><div class="empty">Carico i dipendenti…</div></div>'; try { await loadLib('dipendenti.js?v=349'); } catch { el.innerHTML = '<div class="card"><div class="empty">Sezione non disponibile: controlla la connessione e riprova</div></div>'; return; } if (view !== 'dipendenti') return; }
+    if (!window.CDC_DIP) { el.innerHTML = '<div class="card"><div class="empty">Carico i dipendenti…</div></div>'; try { await loadLib('dipendenti.js?v=350'); } catch { el.innerHTML = '<div class="card"><div class="empty">Sezione non disponibile: controlla la connessione e riprova</div></div>'; return; } if (view !== 'dipendenti') return; }
     if (!window.CDC_DIP) return; // un'altra chiamata sta ancora caricando la sezione
     window.CDC_DIP.render(el, {
       db: () => db, dv: () => dv, write, api, applyLocal: ops => { applyMany(ops); save(); render(); }, num, esc, eur, eur0, fmtNum, dIt, uid, toast, busy, sub, cfg, setConfig, centri,
@@ -1178,6 +1219,7 @@
   }
   function renderAiCard() {
     const el = $('#h-ai');
+    el.hidden = !aiReady() && !(me && me.admin); if (el.hidden) { el.innerHTML = ''; return; } // v350: la chiave la mette solo l'amministratore, agli altri non si chiede
     const ins = cfg('insights');
     const head = `<div class="card-h"><h3 class="ai-title">${IC.spark}Analisi IA</h3>${aiReady() ? `<button class="btn sm" id="ai-gen">${ins ? 'Aggiorna' : 'Genera'}</button>` : ''}</div>`;
     if (!aiReady()) { el.innerHTML = head + `<p class="muted small" style="margin:0">Collega il Foglio Google e salva la chiave Gemini in <a class="link" href="#impostazioni">Impostazioni</a> per avere l'analisi automatica dei costi.</p>`; return; }
@@ -1957,7 +1999,7 @@
       U.book_append_sheet(wb, wa, 'Prodotti');
 
       // 5 · Info
-      const wi = U.aoa_to_sheet([['Centro di Costo — Soluzione Veicolare'], [], ['Esportato il', new Date()], ['Società', soc || 'Tutte'], ['Movimenti', n], ['Spesa totale (IVA esclusa)', T], ['Spesa totale (IVA inclusa)', sumI(sorted)], [], ['I totali dei fogli «Riepilogo centri» e «Categorie x Centri» sono formule collegate al foglio «Movimenti».'], ['Il foglio «Movimenti» ha lo stesso formato del modello: correggi prezzi o aggiungi righe e reimporta con «Importa aggiornamenti».'], ['La colonna «ID» collega ogni riga al movimento nell\'app: non modificarla. Le righe nuove vanno lasciate con ID vuoto.']], { cellDates: true });
+      const wi = U.aoa_to_sheet([[`Centro di Costo — ${ORG.n}`], [], ['Esportato il', new Date()], ['Società', soc || (isMain() ? 'Tutte' : ORG.n)], ['Movimenti', n], ['Spesa totale (IVA esclusa)', T], ['Spesa totale (IVA inclusa)', sumI(sorted)], [], ['I totali dei fogli «Riepilogo centri» e «Categorie x Centri» sono formule collegate al foglio «Movimenti».'], ['Il foglio «Movimenti» ha lo stesso formato del modello: correggi prezzi o aggiungi righe e reimporta con «Importa aggiornamenti».'], ['La colonna «ID» collega ogni riga al movimento nell\'app: non modificarla. Le righe nuove vanno lasciate con ID vuoto.']], { cellDates: true });
       wi.B3.z = 'dd/mm/yyyy hh:mm'; wi.B6.z = EUR; wi.B7.z = EUR; fit(wi, [16, 22]);
       U.book_append_sheet(wb, wi, 'Info');
 
@@ -2391,9 +2433,9 @@
     if (!L.length) { $('#gl-ship').innerHTML = '<div class="empty">Nessuna spedizione</div>'; return; }
     if (isDesk()) {
       $('#gl-ship').innerHTML = `<table class="tbl gl-st"><thead><tr><th>Data</th><th>Contr.</th><th>Destinatario</th><th>Destinazione</th><th>CdC</th><th>Tipologia</th><th class="r">Colli</th><th class="r">Kg reali</th><th class="r">Kg tass.</th><th class="r">Totale</th><th class="r">€/kg</th><th class="r">Gg</th></tr></thead><tbody>
-        ${sh.map(r => `<tr data-gship="${esc(r.id)}"><td class="d">${dd(r.data)}</td><td><span class="chip gk-${r.contratto}">${esc(r.contratto)}</span></td><td><div class="tt"><b>${esc(r.destinatario)}</b><small>${esc(r.nsped)}${r.rif ? ' · rif. ' + esc(r.rif) : ''}</small></div></td><td class="m2">${esc(r.citta)} (${esc(r.prov)})</td><td class="m2">${esc(r.cdc)}</td><td class="m2">${esc(r.tipologia)}</td><td class="num">${num(r.colli)}</td><td class="num">${fmtNum(num(r.kgReali), 1)}</td><td class="num">${fmtNum(num(r.kgTass), 1)}</td><td class="num amt">${gE(r.totale)}</td><td class="num">${num(r.kgTass) ? fmtNum(num(r.totale) / num(r.kgTass) * gMul(), 2) : '—'}</td><td class="num">${r.gg === '' || r.gg == null ? '<span class="chip soon">—</span>' : num(r.gg)}</td></tr>`).join('')}</tbody></table>${more}`;
+        ${sh.map(r => `<tr data-gship="${esc(r.id)}"><td class="d">${dd(r.data)}</td><td><span class="chip gk-${esc(r.contratto)}">${esc(r.contratto)}</span></td><td><div class="tt"><b>${esc(r.destinatario)}</b><small>${esc(r.nsped)}${r.rif ? ' · rif. ' + esc(r.rif) : ''}</small></div></td><td class="m2">${esc(r.citta)} (${esc(r.prov)})</td><td class="m2">${esc(r.cdc)}</td><td class="m2">${esc(r.tipologia)}</td><td class="num">${num(r.colli)}</td><td class="num">${fmtNum(num(r.kgReali), 1)}</td><td class="num">${fmtNum(num(r.kgTass), 1)}</td><td class="num amt">${gE(r.totale)}</td><td class="num">${num(r.kgTass) ? fmtNum(num(r.totale) / num(r.kgTass) * gMul(), 2) : '—'}</td><td class="num">${r.gg === '' || r.gg == null ? '<span class="chip soon">—</span>' : num(r.gg)}</td></tr>`).join('')}</tbody></table>${more}`;
     } else {
-      $('#gl-ship').innerHTML = `<div class="list">${sh.map(r => `<div class="item" data-gship="${esc(r.id)}"><span class="ic cc gk-${r.contratto}">${esc(r.contratto)}</span><div class="main"><div class="t">${esc(r.citta)} (${esc(r.prov)}) · ${esc(r.destinatario)}</div><div class="s">${dd(r.data)} · ${esc(r.tipologia)} · ${num(r.colli)} colli · ${fmtNum(num(r.kgTass), 0)} kg tass.</div></div><div class="amt">${gE(r.totale)}</div></div>`).join('')}</div>${more}`;
+      $('#gl-ship').innerHTML = `<div class="list">${sh.map(r => `<div class="item" data-gship="${esc(r.id)}"><span class="ic cc gk-${esc(r.contratto)}">${esc(r.contratto)}</span><div class="main"><div class="t">${esc(r.citta)} (${esc(r.prov)}) · ${esc(r.destinatario)}</div><div class="s">${dd(r.data)} · ${esc(r.tipologia)} · ${num(r.colli)} colli · ${fmtNum(num(r.kgTass), 0)} kg tass.</div></div><div class="amt">${gE(r.totale)}</div></div>`).join('')}</div>${more}`;
     }
   }
 
@@ -2850,7 +2892,7 @@
   }
 
   /* =========================================================
-     GASOLIO — rifornimenti dei mezzi dalla sede di San Cesareo
+     GASOLIO — rifornimenti dei mezzi
      ========================================================= */
   let gasP = '', gasAnim = true, gasF = { q: '', targa: '' }, gasLimit = 80, gasShowAll = false;
   // noleggi mensili dei mezzi principali (IVA esclusa), modificabili dall'app
@@ -3799,6 +3841,17 @@
   const pvFatt = p => p.fatt === 'si' ? true : p.fatt === 'no' ? false : pvDocs(p).some(x => x.k === 'fv' || (x.k === 'ddt' && x.d.fattura));
   const pvFChip = p => { const f = pvFatt(p); return `<span class="chip pv-fchip ${f ? 'paid' : 'soon'}" role="button" tabindex="0" data-pvfatt="${esc(p.id)}" title="Tocca per segnarlo ${f ? 'da fatturare' : 'fatturato'}"><i></i>${f ? 'Fatturato' : 'Da fatturare'}</span>`; };
   const pvNew = () => ({ id: uid(), num: pvNextNum(), data: today(), valid: 30, stato: 'bozza', cliente: { nome: '', ref: '', email: '', tel: '', ind: '' }, righe: [], sconto: 0, note: '', iva: 22 });
+  // v350: un preventivo appena creato e lasciato vuoto (niente cliente, prodotti, note…) si toglie da solo quando lo chiudi, e il suo numero torna libero
+  const pvFresh = new Set();
+  const pvVuoto = p => !p.righe.length && !(p.pers || []).length && !(p.docs || []).length && !p.solo && !num(p.sconto) && p.stato === 'bozza' && !String(p.note || '').trim() && !Object.values(p.cliente || {}).some(v => String(v || '').trim()) && !((p.loghi || {}).f || (p.loghi || {}).r);
+  function pvPulisci(tutti) {
+    pvFresh.forEach(id => {
+      if (!tutti && (id === pvEdit || id === pvTarget)) return;
+      const ed = $('#pv-ed'), p = (ed && ed.dataset.id === id && pvFromForm()) || pvGet(id); pvFresh.delete(id); if (!p || !pvVuoto(p)) return;
+      if (pvEdit === id) pvEdit = ''; if (pvTarget === id) pvTarget = '';
+      write([{ action: 'delete', sheet: 'Config', id: 'pv:' + id }], 2);
+    });
+  }
   const pvLineQ = l => Object.values(l.q || {}).reduce((s, v) => s + num(v), 0);
   const pvLineUnit = l => l.man || l.p == null ? (l.p == null ? null : num(l.p)) : num(l.p);
   const pvLineTot = l => { const u = pvLineUnit(l); return u == null ? 0 : r2(u * pvLineQ(l) * (1 - num(l.sc) / 100)); };
@@ -3935,6 +3988,7 @@
   }
   const pvLineThumb = l => { const cat = pvCats[l.sup || 'payper'], it = cat && cat.items.find(x => x.id === l.it), c = it && it.c.find(x => x[0] === l.c); return it && c ? pvThumb(cat, it, c, 'sm') : pvSw(l.cn); };
   async function renderPv() {
+    if (pvFresh.size) pvPulisci();
     if (pvCats.mag) pvCats.mag = pvMagCat();
     if (pvCats.srv) pvCats.srv = pvSrvCat();
     { const sb = $('.pv-brand [data-pvsup="srv"]'); if (sb) sb.hidden = !SRV().length; if (pvSup === 'srv' && !SRV().length) pvSup = pvDef(); }
@@ -7130,7 +7184,7 @@
   // Usa i cataloghi già caricati dei Preventivi (pvLoad) e le stesse categorie (PV_GROUPS)
   document.addEventListener('click', async e => { if (!e.target.closest || !e.target.closest('#pv-box')) return; try { await loadLib('scatole.js?v=345'); window.CDC_BOX.open({ bcLoad: supBcLoad, onClose: () => { boxLive(false); if (idbPend) idbSave(true); if (boxRenderPend) { boxRenderPend = false; render(); } }, load: s => pvLoad(s), hex: pvHex, img: pvImg, groups: () => PV_GROUPS, sups: () => pvGSups().filter(k => k !== 'mag' && k !== 'srv').map(k => ({ k, n: PV_SUP[k].n, file: PV_SUP[k].file, logo: 'logo-' + k + '.svg' })), groupOf: pvGroupOf, cover: pvCover,
       // v308: scatole nel database (Config «box:…»), visibili da tutti i profili; permesso = Preventivi
-      cfg: () => db.config || {}, write: ops => write(ops), canWrite: () => (isOwnerU() || +((String(db.v || '').match(/cdc-5\.(\d+)/) || [])[1] || 0) >= 48) && !(me && me.ruolo === 'lettura') && secPerm('preventivi') === 'w', // v327: i dipendenti con Preventivi «Modifica» salvano nel gestionale da Code.gs cdc-5.48 («box:» in cfgSec)
+      cfg: () => db.config || {}, write: ops => write(ops), canWrite: () => (isOwnerU() || srvV() >= 48) && !(me && me.ruolo === 'lettura') && secPerm('preventivi') === 'w', // v327: i dipendenti con Preventivi «Modifica» salvano nel gestionale da Code.gs cdc-5.48 («box:» in cfgSec)
       uid: (() => { const s0 = String((me && (me.email || me.dip)) || 'locale').toLowerCase(); let h = 5381; for (let i = 0; i < s0.length; i++) h = ((h << 5) + h + s0.charCodeAt(i)) >>> 0; return h.toString(36); })(),
       who: (me && me.nome) || '' }); boxLive(true); if (!DEMO && !isLocal() && Date.now() - pulledAt > 3000) pull(); /* v334: tempo reale con gli altri dispositivi */ } catch { toast('Sezione non disponibile: controlla la connessione e riprova'); } });
   const b64 = buf => { const u8 = new Uint8Array(buf); let s = ''; for (let i = 0; i < u8.length; i += 32768) s += String.fromCharCode.apply(null, u8.subarray(i, i + 32768)); return btoa(s); };
@@ -7754,6 +7808,17 @@
   const lyOk = () => isLocal() || !db.v || db.v >= 'cdc-1.6';
   let lyCdcSrc, lyCdcC = null;
   const lyCdcList = () => { const c = cfg('lyCdc'), mk = isMain(); if (c !== lyCdcSrc || !lyCdcC || mk !== lyCdcList.m) { lyCdcSrc = c; lyCdcList.m = mk; lyCdcC = lyCdcMerge(Array.isArray(c) && c.length ? c : []); } return lyCdcC; };
+  // v350: i valori di partenza del gestionale principale (centri, canoni dei mezzi, anagrafica dei piazzali, società) passano una volta sola nella sua Config, nel Foglio Google.
+  // Quando ci sono, le costanti CENTRI_DEF, GAS_RENT_DEF, LY_CDC_DEF e SOC si possono togliere da questo file, che è pubblico
+  function seedMain() {
+    if (seedMain.f || DEMO || isLocal() || !me || !me.principale || !me.admin || !db.cfgs || !db.fullT) return; seedMain.f = 1;
+    const ops = [], put = (k, v) => ops.push({ action: 'upsert', sheet: 'Config', row: { chiave: k, valore: JSON.stringify(v) } });
+    if (!Array.isArray(cfg('centri')) || !cfg('centri').length) put('centri', CENTRI_DEF);
+    if (!isObj(cfg('gasNoleggio'))) put('gasNoleggio', GAS_RENT_DEF);
+    if (JSON.stringify(cfg('lyCdc') || null) !== JSON.stringify(lyCdcList())) put('lyCdc', lyCdcList());
+    if (!Array.isArray(cfg('societa'))) put('societa', SOC);
+    if (ops.length) write(ops, 2);
+  }
   const lyCdc = cod => lyCdcList().find(x => x.cod === cod) || { cod, n: cod || '—', tipo: '' };
   const lyName = cod => lyCdc(cod || LY_NONE).n;
   const lyMulR = r => ivaOn ? 1 + num(r.iva) : 1;
@@ -8779,7 +8844,8 @@
   let ovChat = [];
   function renderOvAI(ctx) {
     const el = $('#ov-ai'); if (!el) return;
-    if (isLocal()) { el.hidden = true; return; }
+    if (isLocal() || (!db.ai && !(me && me.admin))) { el.hidden = true; return; } // v350: senza IA attiva il campo della chiave lo vede solo l'amministratore (agli altri lo script la rifiuta)
+    el.hidden = false;
     const AREA = { attrezzatura: 'Attrezzatura', gls: 'GLS', gasolio: 'Gasolio', fatture: 'Fatture', generale: 'Generale' };
     if (!db.ai) {
       el.innerHTML = `<div class="card-h"><h3 class="ai-title">${IC.spark}Intelligenza artificiale</h3></div>
@@ -9332,7 +9398,7 @@
   // elenco dei magazzini (Impostazioni del magazzino)
   function magsForm() {
     const M = MAGS(), list = [...(M.length ? M : ['Magazzino principale']), '', ''];
-    openSheet('Magazzini', `${!isLocal() && db.v && db.v < 'cdc-5.6' ? '<div class="gx-note warn"><span>Aggiorna lo script Google alla versione <b>cdc-5.6</b>: senza, la merce finisce tutta nel magazzino principale.</span></div>' : ''}<p class="muted small" style="margin:0 0 12px">Con due o più magazzini, a ogni carico, scarico, DDT o fattura scegli dove entra o da dove esce la merce. Il primo è quello principale.</p>
+    openSheet('Magazzini', `${!isLocal() && db.v && srvV() < 6 ? '<div class="gx-note warn"><span>Aggiorna lo script Google alla versione <b>cdc-5.6</b>: senza, la merce finisce tutta nel magazzino principale.</span></div>' : ''}<p class="muted small" style="margin:0 0 12px">Con due o più magazzini, a ogni carico, scarico, DDT o fattura scegli dove entra o da dove esce la merce. Il primo è quello principale.</p>
       ${list.map((x, i) => `<label class="f"><span>${i ? 'Magazzino ' + (i + 1) : 'Magazzino principale'}</span><input name="m${i}" value="${esc(x)}" placeholder="${i ? 'Es. Deposito via Roma' : 'Es. Sede'}"${i ? '' : ' data-focus'}></label>`).join('')}`, fd => {
       const N = list.map((_, i) => String(fd.get('m' + i) || '').trim());
       if (N.filter(Boolean).length !== new Set(N.filter(Boolean).map(x => x.toUpperCase())).size) { toast('Due magazzini hanno lo stesso nome'); return; }
@@ -9396,7 +9462,7 @@
       const o = { ...a };
       ['nome', 'piva', 'cf', 'indirizzo', 'cap', 'citta', 'prov', 'regime', 'email', 'pec', 'tel'].forEach(k => { o[k] = String(fd.get(k) || '').trim(); });
       o.piva = o.piva.replace(/\s|^IT/gi, ''); o.prov = o.prov.toUpperCase().slice(0, 2); o.cf = o.cf.toUpperCase();
-      if (o.piva && !/^\d{11}$/.test(o.piva)) toast('Attenzione: la partita IVA italiana ha 11 cifre');
+      if (!fiscAsk(o, a)) return;
       setConfig('azienda', o); toast('Dati dell\'azienda salvati'); done && setTimeout(done, 50); return true;
     }, null, 'Salva');
     $('#sheet-form').classList.add('wide');
@@ -9452,6 +9518,21 @@
     return S;
   }
   const pvKey = n => typeof pvCliKey === 'function' ? pvCliKey(n) : nh(n);
+  // v350: partita IVA e codice fiscale italiani si controllano con la loro cifra di controllo: così si trovano gli errori di battitura
+  const pivaOk = v => /^\d{11}$/.test(v) && [...v].reduce((s, c, i) => { const x = i % 2 ? +c * 2 : +c; return s + (x > 9 ? x - 9 : x); }, 0) % 10 === 0;
+  const cfOk = v => {
+    if (/^\d{11}$/.test(v)) return pivaOk(v);
+    if (!/^[A-Z]{6}[0-9LMNPQRSTUV]{2}[ABCDEHLMPRST][0-9LMNPQRSTUV]{2}[A-Z][0-9LMNPQRSTUV]{3}[A-Z]$/.test(v)) return false;
+    const D = [1, 0, 5, 7, 9, 13, 15, 17, 19, 21, 2, 4, 18, 20, 11, 3, 6, 8, 12, 14, 16, 10, 22, 25, 24, 23], n = c => /\d/.test(c) ? +c : c.charCodeAt(0) - 65; let s = 0;
+    for (let i = 0; i < 15; i++) s += i % 2 ? n(v[i]) : D[n(v[i])];
+    return v.charCodeAt(15) - 65 === s % 26;
+  };
+  // chiede conferma solo per i dati appena scritti; true = si può salvare
+  function fiscAsk(o, old) {
+    const it = !o.nazione || o.nazione === 'IT', ch = k => String(o[k] || '') !== String((old || {})[k] || '');
+    const K = [o.piva && it && ch('piva') && !pivaOk(o.piva) ? `la partita IVA ${o.piva} non è giusta (${/^\d{11}$/.test(o.piva) ? 'la cifra di controllo non torna' : 'ha 11 cifre'})` : '', o.cf && it && ch('cf') && !cfOk(o.cf) ? `il codice fiscale ${o.cf} non è giusto` : '', o.sdi && ch('sdi') && o.sdi.length !== 7 ? `il codice SDI ${o.sdi} deve avere 7 caratteri` : ''].filter(Boolean);
+    return !K.length || confirm(`Controlla: ${K.join('; ')}.\nSalvare lo stesso?`);
+  }
   function renderCli() {
     const el = $('#cl-body'); if (!el) return;
     sub('Anagrafica dei clienti · dati per DDT e fatture');
@@ -9491,8 +9572,9 @@
       ['nome', 'piva', 'cf', 'indirizzo', 'cap', 'citta', 'prov', 'sdi', 'pec', 'email', 'tel', 'pagamento', 'note'].forEach(k => { o[k] = String(fd.get(k) || '').trim(); });
       if (o.nome.length < 2) { toast('Scrivi il nome del cliente'); return; }
       o.prov = o.prov.toUpperCase().slice(0, 2); o.sdi = o.sdi.toUpperCase(); o.piva = o.piva.replace(/\s|^IT/gi, ''); o.cf = o.cf.toUpperCase();
-      if (o.piva && !/^\d{11}$/.test(o.piva)) toast('Attenzione: la partita IVA italiana ha 11 cifre');
-      if (o.sdi && o.sdi.length !== 7) toast('Attenzione: il codice SDI ha 7 caratteri');
+      if (!fiscAsk(o, c)) return;
+      const dup = n || pvCliKey(o.nome) !== pvCliKey(c.nome) || o.piva !== String(c.piva || '') ? GX.cli().find(x => x.id !== o.id && ((o.piva && String(x.piva) === o.piva) || pvCliKey(x.nome) === pvCliKey(o.nome))) : null;
+      if (dup && !confirm(`C'è già il cliente «${dup.nome}»${o.piva && String(dup.piva) === o.piva ? `, con la stessa partita IVA ${o.piva}` : ''}.\nSalvare lo stesso?`)) return;
       write([{ action: 'upsert', sheet: 'Clienti', row: o }]); toast(n ? 'Cliente aggiunto' : 'Cliente aggiornato');
       if (fd.has('ric')) { const rv = String(fd.get('ric') || '').trim(), old = cliRic(c.nome); if ((rv === '' ? null : num(rv)) !== old || (!n && pvCliKey(o.nome) !== pvCliKey(c.nome))) cliRicSet(o.nome, rv); }
       if (done) setTimeout(() => done(o), 30); return true;
@@ -9721,7 +9803,7 @@
       art: () => GX.art().filter(a => !kitV(a.id)), mov: () => GX.mov(), ddt: () => GX.ddt(), cli: () => GX.cli(), fv: () => GX.fv(), artOf, cliOf, dnum, giacMap, magOf, MAGS, magMulti,
       mag: () => mgMag, setMag: m => { mgMag = m; renderMag(); }, num, esc, eur0, fmtNum, dIt, today, orgName: () => ORG.n || 'Magazzino', secPerm,
       ivaOn: () => ivaOn, ivaRate, ivaLbl, xiTransito, xiNum, xiPz, onClose: () => {},
-      cfg, write, isOwner: () => isOwnerU(), // v272: disposizione e ubicazioni in Config «mg3d:<magazzino>»
+      cfg, write, isOwner: () => canCfg('mg3d:'), // v272: disposizione e ubicazioni in Config «mg3d:<magazzino>»
       // v273: parco mezzi e distributore di gasolio (stessi dati della sezione Gasolio)
       gasOn: () => modOn('gasolio') && !!secPerm('gasolio'), gasW: () => secPerm('gasolio') === 'w', gas: () => gasRows(), gasMezzi, gasNomi, gasRent, gasPrice, gasDrv, plate, plateFmt, gMul: () => (typeof gMul === 'function' ? gMul() : 1),
       gasAdd: p => formGas(null, typeof p === 'string' ? p : ''), imgTag: a => { const im = a ? mgPhoto(a) : ''; return im ? pvImgTag(im, 't') : ''; }, goGas: () => { location.hash = '#gasolio'; },
@@ -9764,7 +9846,7 @@
     host.addEventListener('change', async e => { const i = e.target.closest('[data-phf]'); if (!i || !i.files || !i.files[0]) return; try { const d = await imgFile(i.files[0]); if (!d) return toast('Foto troppo pesante, provane un\'altra'); PH.v = d; PH.ch = true; draw(); } catch (er) { toast(er.message); } });
     draw();
   }
-  const phOps = (id, PH) => { if (!PH.ch) return []; if (!isOwnerU()) { toast('La foto la cambia solo il titolare: il resto è salvato'); return []; } return PH.v ? [{ action: 'upsert', sheet: 'Config', row: { chiave: 'img:' + id, valore: JSON.stringify(PH.v) } }] : cfg('img:' + id) ? [{ action: 'delete', sheet: 'Config', id: 'img:' + id }] : []; };
+  const phOps = (id, PH) => { if (!PH.ch) return []; if (!canCfg('img:')) { toast('La foto la cambia solo il titolare: il resto è salvato'); return []; } return PH.v ? [{ action: 'upsert', sheet: 'Config', row: { chiave: 'img:' + id, valore: JSON.stringify(PH.v) } }] : cfg('img:' + id) ? [{ action: 'delete', sheet: 'Config', id: 'img:' + id }] : []; };
   function artForm(a) {
     const n = !a || !a.id; a = a && a.id ? { ...a } : { id: uid(), um: 'PZ', iva: 22, creato: today(), codice: artNext(), ...(a || {}) };
     const g = n ? 0 : (giacMap().get(a.id) || 0), KS = kitState(n ? '' : a.id), CS = confState(n ? '' : a.id), PH = { v: n ? '' : ownImg(a.id), ch: false };
@@ -9856,8 +9938,8 @@
   // controlli e operazioni al salvataggio della scheda: { ops, cost, v } · false = non salvare
   function kitSave(a, KS, fd) {
     const had = !!cfg('kit:' + a.id);
-    // la composizione è in Config: il server la salva solo per il titolare (i dipendenti possono vendere, assemblare e smontare)
-    if (!isOwnerU()) { if (KS.on !== had || (had && JSON.stringify(kitState(a.id)) !== JSON.stringify(KS))) toast('La composizione del kit la cambia solo il titolare: il resto è salvato'); return null; }
+    // la composizione è in Config: la cambia il titolare o, dallo script cdc-5.49, chi ha il Magazzino in «Modifica»
+    if (!canCfg('kit:')) { if (KS.on !== had || (had && JSON.stringify(kitState(a.id)) !== JSON.stringify(KS))) toast('La composizione del kit la cambia solo il titolare: il resto è salvato'); return null; }
     if (!KS.on) return had ? { ops: [{ action: 'delete', sheet: 'Config', id: 'kit:' + a.id }] } : null;
     const c = []; KS.c.forEach(x => { if (!artOf(x.a) || !(x.q > 0)) return; const e = c.find(y => y.a === x.a); if (e) e.q = r2(e.q + x.q); else c.push({ a: x.a, q: r2(x.q) }); });
     if (!c.length) { toast('Aggiungi almeno un componente con la quantità, oppure togli «Articolo composto»'); return false; }
@@ -9948,9 +10030,9 @@
   // al salvataggio della scheda: { ops } · false = non salvare · null = niente da fare
   function confSave(o, CS) {
     const had = !!cfg('conf:' + o.id);
-    if (!CS.on) { if (!had) return null; if (!isOwnerU()) { toast('La confezione la cambia solo il titolare: il resto è salvato'); return null; } return { ops: [{ action: 'delete', sheet: 'Config', id: 'conf:' + o.id }] }; }
+    if (!CS.on) { if (!had) return null; if (!canCfg('conf:')) { toast('La confezione la cambia solo il titolare: il resto è salvato'); return null; } return { ops: [{ action: 'delete', sheet: 'Config', id: 'conf:' + o.id }] }; }
     const n = num(CS.n); if (!(n > 0)) { toast('Scrivi quanti pezzi ci sono in una confezione'); return false; }
-    if (!isOwnerU()) { if (!had || JSON.stringify(confState(o.id)) !== JSON.stringify(CS)) toast('La confezione la imposta solo il titolare: il resto è salvato'); return null; }
+    if (!canCfg('conf:')) { if (!had || JSON.stringify(confState(o.id)) !== JSON.stringify(CS)) toast('La confezione la imposta solo il titolare: il resto è salvato'); return null; }
     let s;
     if (CS.m === 'x') {
       s = artOf(CS.s); if (!s) { toast('Scegli l\'articolo sfuso'); return false; }
@@ -10679,6 +10761,7 @@
   const xiVal = d => r2(xiRows(d).reduce((s, l) => s + num(l.q) * num(l.costo) * (ivaOn ? 1 + (artOf(l.art) ? ivaRate(artOf(l.art)) : .22) : 1), 0));
   const xiDest = d => d.tipo === 'int' ? '' : d.destTipo === 'az' ? d.dest : d.mag2;
   const xiWrite = () => secPerm('interni') === 'w';
+  const XI_NO = 'Il tuo accesso non può muovere il magazzino: chiedi al titolare «Magazzino: Modifica». Non è stato salvato niente'; // v350: documento e movimenti si salvano insieme o per niente
   const xiSave = d => ({ action: 'upsert', sheet: 'Config', row: { chiave: 'xi:' + d.id, valore: JSON.stringify(d) } });
   const xiMov = (d, l, mag, q, extra) => ({ action: 'upsert', sheet: 'MagMov', row: { mag, id: uid(), data: extra.data, articolo: l.art, tipo: q < 0 ? 'scarico' : 'carico', quantita: q, costo: num(l.costo), causale: `${XI_T[d.tipo][0]} ${xiNum(d)}`, doc: d.id, note: extra.note || '', creato: new Date().toISOString() } });
   let xiF = '', xiQ = '', xiP = '';
@@ -10764,8 +10847,8 @@
         const G = giacMap(mag), short = rows.filter(l => l.q > (G.get(l.art) || 0));
         if (short.length && !confirm(`Giacenza insufficiente per: ${short.slice(0, 4).map(l => l.d).join(', ')}${short.length > 4 ? '…' : ''}.\nRegistrare lo stesso?`)) return;
         const note = isI ? [o.motivo, o.centro && 'centro ' + o.centro].filter(Boolean).join(' · ') : o.destTipo === 'mag' ? 'verso ' + o.mag2 : 'verso ' + o.dest + ' · ' + o.motivo;
-        write([xiSave(o), ...rows.map(l => xiMov(o, l, mag, -l.q, { data: o.data, note }))]);
-        toast(`${xiNum(o)} registrato`); return true;
+        const ops = [xiSave(o), ...rows.map(l => xiMov(o, l, mag, -l.q, { data: o.data, note }))]; if (!canAll(ops)) return toast(XI_NO);
+        write(ops); toast(`${xiNum(o)} registrato`); return true;
       }, null, 'Registra');
     const tot = () => { const pz = R.reduce((s, l) => s + (l.art ? num(l.q) : 0), 0), v = R.reduce((s, l) => s + (l.art ? num(l.q) * num(l.costo) * (ivaOn ? 1 + (artOf(l.art) ? ivaRate(artOf(l.art)) : .22) : 1) : 0), 0); $('#xi-tot').innerHTML = `<span>${fmtNum(pz, 0)} pezzi</span><span>valore al costo <b>${eur(v)}</b> <small>${ivaLbl()}</small></span>`; };
     const stock = (r, l) => { const g = l.art ? (giacMap(curMag()).get(l.art) || 0) : null, bad = g != null && num(l.q) > g, s2 = $('.xi-g', r); s2.className = 'xi-g' + (bad ? ' bad' : ''); s2.textContent = g == null ? '—' : fmtNum(g, 0) + (bad ? ' · insufficiente' : ''); };
@@ -10815,8 +10898,8 @@
       if (a === 'ann') {
         const mv = GX.mov().filter(m => m.doc === d.id);
         if (!confirm(`Annullare ${xiNum(d)}?${mv.length ? '\nLe quantità tornano nei magazzini e il numero resta nell\'elenco come annullato.' : ''}`)) return;
-        write([xiSave({ ...d, stato: 'annullato', statoPrima: d.stato, annullato: new Date().toISOString() }), ...mv.map(m => ({ action: 'delete', sheet: 'MagMov', id: m.id }))]);
-        closeSheet(); toast(`${xiNum(d)} annullato`);
+        const ops = [xiSave({ ...d, stato: 'annullato', statoPrima: d.stato, annullato: new Date().toISOString() }), ...mv.map(m => ({ action: 'delete', sheet: 'MagMov', id: m.id }))]; if (!canAll(ops)) return toast(XI_NO);
+        write(ops); closeSheet(); toast(`${xiNum(d)} annullato`);
       }
     });
   }
@@ -10828,8 +10911,8 @@
         const nd = { ...d, righe: R.map((l, i) => ({ ...l, qr: num(($(`[data-qr="${i}"]`) || {}).value) })), stato: 'ricevuto', ric: today() };
         if (nd.righe.some(l => l.qr < 0)) return toast('Le quantità non possono essere negative');
         const diff = nd.righe.some(l => l.qr !== num(l.q));
-        write([xiSave(nd), ...nd.righe.filter(l => l.qr > 0).map(l => xiMov(nd, l, d.mag2, l.qr, { data: today(), note: 'da ' + (d.mag || 'magazzino di partenza') }))]);
-        toast(diff ? 'Ricezione registrata con differenze' : 'Merce ricevuta in ' + d.mag2); return true;
+        const ops = [xiSave(nd), ...nd.righe.filter(l => l.qr > 0).map(l => xiMov(nd, l, d.mag2, l.qr, { data: today(), note: 'da ' + (d.mag || 'magazzino di partenza') }))]; if (!canAll(ops)) return toast(XI_NO);
+        write(ops); toast(diff ? 'Ricezione registrata con differenze' : 'Merce ricevuta in ' + d.mag2); return true;
       }, null, 'Conferma ricezione');
   }
   async function xiPdf(d) {
@@ -11118,8 +11201,9 @@
       ['nome', 'piva', 'cf', 'indirizzo', 'cap', 'citta', 'prov', 'referente', 'tel', 'email', 'pec', 'categoria', 'pagamento', 'iban', 'note'].forEach(k => { o[k] = String(fd.get(k) || '').trim(); });
       if (o.nome.length < 2) { toast('Scrivi il nome del fornitore'); return; }
       o.prov = o.prov.toUpperCase().slice(0, 2); o.piva = o.piva.replace(/\s|^IT/gi, ''); o.iban = o.iban.replace(/\s+/g, '').toUpperCase(); o.cf = o.cf.toUpperCase();
-      if (o.piva && !/^\d{11}$/.test(o.piva)) toast('Attenzione: la partita IVA italiana ha 11 cifre');
+      if (!fiscAsk(o, f)) return;
       if (FOR().some(z => z.id !== o.id && fKey(z.nome) === fKey(o.nome))) { toast('Esiste già un fornitore con questo nome'); return; }
+      const dup = o.piva && o.piva !== String(f.piva || '') && FOR().find(z => z.id !== o.id && String(z.piva) === o.piva); if (dup && !confirm(`C'è già il fornitore «${dup.nome}» con la stessa partita IVA ${o.piva}.\nSalvare lo stesso?`)) return;
       write([{ action: 'upsert', sheet: 'Fornitori', row: o }]); toast(n ? 'Fornitore aggiunto' : 'Fornitore aggiornato'); return true;
     }, n ? null : () => { if (!confirm(`Eliminare ${f.nome} dall'anagrafica? Acquisti e fatture restano.`)) return; write([{ action: 'delete', sheet: 'Fornitori', id: f.id }]); toast('Fornitore eliminato'); return true; }, n ? 'Aggiungi fornitore' : 'Salva');
     $('#sheet-form').classList.add('wide');
@@ -11223,7 +11307,7 @@
       }
       const pdo = t.closest('[data-pvdoc]'); if (pdo) { const [k0, id0] = pdo.dataset.pvdoc.split('|'); const d0 = k0 === 'ddt' ? GX.ddt().find(x => x.id === id0) : GX.fv().find(x => x.id === id0); if (d0) docForm(k0, d0); return; }
       const pvop = t.closest('[data-pvopen]'); if (pvop) { pvTab = 'prev'; pvEdit = pvop.dataset.pvopen; pvItem = ''; renderPv(); window.scrollTo(0, 0); return; }
-      if (t.closest('#pv-new') || t.closest('#pv-new2') || t.closest('#pv-new3')) { const p = pvNew(); pvTab = 'prev'; pvEdit = p.id; pvItem = ''; pvSave(p); window.scrollTo(0, 0); return; }
+      if (t.closest('#pv-new') || t.closest('#pv-new2') || t.closest('#pv-new3')) { pvPulisci(true); const p = pvNew(); pvFresh.add(p.id); pvTab = 'prev'; pvEdit = p.id; pvItem = ''; pvSave(p); window.scrollTo(0, 0); return; }
       const pspos = t.closest('[data-pvspos]'); if (pspos && $('#pv-ed')) { const p = pvFromForm(); if (!p) return; p.spos = pspos.dataset.pvspos; pvSoloSync(p); p.persAuto = false; pvSave(p); toast(p.spos === 'fr' ? 'Stampa su fronte e retro' : p.spos === 'r' ? 'Stampa solo sul retro' : 'Stampa solo sul fronte'); return; }
       const psolo = t.closest('[data-pvsolo]'); if (psolo && $('#pv-ed')) { const p = pvFromForm(); if (!p) return; p.solo = psolo.dataset.pvsolo === '1'; if (p.solo) { p.spos = p.spos || ((p.loghi || {}).f && (p.loghi || {}).r ? 'fr' : (p.loghi || {}).r ? 'r' : 'f'); pvSoloSync(p); p.persAuto = false; } pvSave(p); if (p.solo) toast('Preventivo solo stampa: scrivi i pezzi e la lavorazione'); return; }
       const pdst = t.closest('[data-pvdest]'); if (pdst && $('#pv-ed')) { const h = $('#pv-ed [data-pvf="dest"]'); if (h && h.value !== pdst.dataset.pvdest) { h.value = pdst.dataset.pvdest; const p = pvFromForm(); if (p) pvQuiet(p); renderPv(); } return; }
