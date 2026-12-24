@@ -6,7 +6,7 @@
 (() => {
   'use strict';
   function gen(o) {
-    const O = Object.assign({ name: 'TEST ESTREMO S.r.l.', short: 'Test Estremo', pre: 'TE', dom: 'test-estremo.example', seed: 990077, days: 1095, sedi: 12, forn: 250, cli: 1200, mov: 12000, fat: 1500, glsm: 35, glsn: [110, 170], mezzi: 16, lyfm: 35, lyfn: [6, 10], am: 1000, art: 2500, mmov: 2500, ddtn: 2000, cb: 500, dest: 400, fimm: 500, inc: 5, pv: 400, srv: 80, pvc: 150 }, o || {});
+    const O = Object.assign({ name: 'TEST ESTREMO S.r.l.', short: 'Test Estremo', pre: 'TE', dom: 'test-estremo.example', seed: 990077, days: 1095, sedi: 12, forn: 250, cli: 1200, mov: 12000, fat: 1500, glsm: 35, glsn: [110, 170], mezzi: 16, art: 2500, mmov: 2500, ddtn: 2000, cb: 500, dest: 400, fimm: 500, inc: 5, pv: 400, srv: 80, pvc: 150 }, o || {});
     let seed = O.seed;
     const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
     const pick = a => a[Math.floor(rnd() * a.length)];
@@ -124,33 +124,6 @@
         gasolio.push({ id: id('tq'), data: ds(daysAgo(d)), targa, km, litri: rnd() < .01 ? -lt : lt, prezzo: r2(1.62 + rnd() * 0.22), proprietario: k < Math.ceil(O.mezzi * .75) ? 'Aziendale' : 'Noleggio', operatore: op, centro: cen, uso: mezzo, note: '' }); }
     }
 
-    /* ---------- Lyreco ---------- */
-    const LYA = [['Carta A4 80 g (risma)', 'Ufficio', 4.1], ['Toner nero', 'Informatica', 68], ['Penne a sfera blu (conf. 50)', 'Cancelleria', 12.5], ['Carta igienica (conf. 48)', 'Igiene', 29.9], ['Detergente multiuso 5 L', 'Pulizia', 11.8],
-      ['Sacchi neri 110 L', 'Pulizia', 9.4], ['Raccoglitori ad anelli', 'Archiviazione', 2.3], ['Caffè in capsule (100)', 'Pausa caffè', 27], ['Bicchieri carta (conf. 50)', 'Pausa caffè', 3.1], ['Guanti monouso (conf. 100)', 'Igiene', 7.9],
-      ['Post-it 76x76', 'Cancelleria', 1.9], ['Buste a sacco A4', 'Cancelleria', 6.4], ['Acqua naturale 0,5 L (24)', 'Pausa caffè', 5.6], ['Etichette adesive A4', 'Ufficio', 14.2], ['Batterie AA (conf. 24)', 'Informatica', 12.9]];
-    const lyreco = [], lyfatture = [];
-    for (let m = O.lyfm; m >= 0; m--) for (let f = 0, nF = int(O.lyfn[0], O.lyfn[1]); f < nF; f++) {
-      const d = new Date(now.getFullYear(), now.getMonth() - m, int(2, 27)); if (d > now) continue;
-      const nf = String(int(2024, 2026)) + pad(O.lyfm + 1 - m, 2) + pad(f + 1, 2) + int(1000, 9999), nc = rnd() < .04; let tot = 0;
-      const noSede = rnd() < .12;
-      for (let i = 0, n = int(4, 16); i < n; i++) { const a = pick(LYA), q = int(1, 12) * (nc ? -1 : 1), s = noSede ? SEDI[SEDI.length - 1] : wPick(REAL, W), imp = r2(a[2] * q); tot += imp;
-        lyreco.push({ id: nf + '-' + (i + 1), fattura: nf, tipo: nc ? 'TD04' : 'TD01', data: ds(d), ddt: String(int(800000, 899999)), dataDdt: ds(d), ordine: 'OR' + int(10000, 99999), richiedente: pick(NOMI).charAt(0) + '. ' + pick(COGN), codice: String(int(100000, 999999)), descrizione: a[0].toUpperCase(), categoria: a[1], quantita: q, um: 'PZ', prezzo: a[2], importo: imp, iva: 22, sede: s.key, cdc: s.cod, note: '' }); }
-      lyfatture.push({ id: nf, tipo: nc ? 'TD04' : 'TD01', data: ds(d), descrizione: nc ? 'Nota di credito' : 'Fattura', imponibile: r2(tot), totale: r2(tot * 1.22), stato: m > 1 ? 'pagata' : 'da pagare', pagata: m > 1 ? ds(d) : '', pdf: '', note: '' });
-    }
-
-    /* ---------- Amazon ---------- */
-    const AMA = [['Organizer per minuteria 24 scomparti', 'Organizzazione', 19.9], ['Prolunga elettrica 10 m', 'Elettrico', 24.5], ['Faretto LED ricaricabile', 'Illuminazione', 32], ['Mouse wireless', 'Informatica', 14.9], ['Cavo USB-C 2 m (2 pezzi)', 'Informatica', 11.9],
-      ['Termometro digitale', 'Varie', 9.9], ['Kit pronto soccorso', 'Sicurezza', 26.5], ['Tappetino ergonomico', 'Ufficio', 22], ['Monitor 24 pollici', 'Informatica', 119], ['Tastiera wireless', 'Informatica', 29.9], ['Hard disk esterno 2 TB', 'Informatica', 74.9],
-      ['Cassetta portautensili', 'Organizzazione', 34.9], ['Lampada da tavolo LED', 'Ufficio', 27.5], ['Scaffale metallico 5 ripiani', 'Organizzazione', 59.9], ['Batterie ricaricabili AA (8)', 'Elettrico', 21.9], ['Router 4G', 'Informatica', 89], ['Stampante laser', 'Informatica', 159]];
-    const amazon = [], amazonart = [];
-    for (let i = 0; i < O.am; i++) {
-      const d = daysAgo(int(0, DAYS)), oid = `40${int(1, 9)}-${int(1000000, 9999999)}-${pad(i, 7)}`, s = wPick(REAL, W); let sub = 0, pz = 0; const n = int(1, 4);
-      for (let k = 0; k < n; k++) { const a = pick(AMA), q = int(1, 4); sub += a[2] * q; pz += q;
-        amazonart.push({ id: oid + '-' + k, ordine: oid, data: ds(d), quantita: q, descrizione: a[0], prezzo: a[2], importo: r2(a[2] * q), venditore: rnd() < .7 ? 'Amazon' : pick(['TecnoStore', 'Ufficio Facile', 'ElettroShop']), condizione: rnd() < .97 ? 'Nuovo' : 'Usato', spedito: ds(d), localita: s.citta.toUpperCase(), categoria: a[1] }); }
-      const totale = r2(sub), imp = r2(totale / 1.22), est = rnd() < .1;
-      amazon.push({ id: oid, data: ds(d), articoli: n, pezzi: pz, venditore: 'Amazon', destinatario: O.short + ' S.r.l.', localita: s.citta.toUpperCase(), pagamento: rnd() < .8 ? 'Fattura mensile' : 'Carta aziendale', subtotale: totale, spedizione: 0, sconti: 0, imponibile: imp, iva: r2(totale - imp), totale, ivaTipo: est ? 'stimata' : 'fattura', cdc: s.cod, note: '', pdf: '' });
-    }
-
     /* ---------- magazzino ---------- */
     const articoli = [];
     for (let i = 0; i < O.art; i++) {
@@ -256,7 +229,7 @@
 
     return {
       config,
-      sheets: Object.assign({ Fornitori: fornitori, Clienti: clienti, Articoli: articoli, Movimenti: movimenti, Fatture: fatture, GLS: gls, Gasolio: gasolio, Lyreco: lyreco, LyrecoFatture: lyfatture, Amazon: amazon, AmazonArticoli: amazonart, DDT: ddt, Vendite: vendite, MagMov: magmov, Incassi: incassi }, extra)
+      sheets: Object.assign({ Fornitori: fornitori, Clienti: clienti, Articoli: articoli, Movimenti: movimenti, Fatture: fatture, GLS: gls, Gasolio: gasolio, DDT: ddt, Vendite: vendite, MagMov: magmov, Incassi: incassi }, extra)
     };
   }
 
@@ -268,7 +241,7 @@
     Object.entries(D.sheets).forEach(([sh, rows]) => { rows.forEach(row => L.push({ action: 'upsert', sheet: sh, row })); parts.push([sh, rows.length]); });
     return { ops: L, parts };
   }
-  // gestionale DEMO per le presentazioni ai clienti: azienda inventata (ingrosso edile), dati credibili ma leggeri (~12.000 righe, circa 1 anno e mezzo)
-  const DEMO = { NAME: 'BIANCHI FORNITURE EDILI S.R.L.', EMAIL: 'demo@bianchiforniture.example', OPT: { name: 'Bianchi Forniture Edili S.r.l.', short: 'Bianchi Forniture', pre: 'BF', dom: 'bianchiforniture.example', seed: 424242, days: 540, sedi: 3, forn: 45, cli: 140, mov: 1800, fat: 260, glsm: 17, glsn: [40, 70], mezzi: 5, lyfm: 17, lyfn: [3, 5], am: 150, art: 220, mmov: 300, ddtn: 320, cb: 80, dest: 60, fimm: 80, inc: 3, pv: 40, srv: 30, pvc: 40, staff: 1 } };
+  // gestionale DEMO per le presentazioni ai clienti: azienda inventata (ingrosso edile), dati credibili ma leggeri (~9.700 righe, circa 1 anno e mezzo)
+  const DEMO = { NAME: 'BIANCHI FORNITURE EDILI S.R.L.', EMAIL: 'demo@bianchiforniture.example', OPT: { name: 'Bianchi Forniture Edili S.r.l.', short: 'Bianchi Forniture', pre: 'BF', dom: 'bianchiforniture.example', seed: 424242, days: 540, sedi: 3, forn: 45, cli: 140, mov: 1800, fat: 260, glsm: 17, glsn: [40, 70], mezzi: 5, art: 220, mmov: 300, ddtn: 320, cb: 80, dest: 60, fimm: 80, inc: 3, pv: 40, srv: 30, pvc: 40, staff: 1 } };
   window.CDC_STRESS = { gen, ops, NAME: 'TEST ESTREMO', DEMO };
 })();

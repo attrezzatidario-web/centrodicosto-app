@@ -193,14 +193,14 @@
   const budget = () => cfg('budget') || {};
 
   /* ================= Sync ================= */
-  const KEY = { Movimenti: 'movimenti', GLS: 'gls', Gasolio: 'gasolio', Fatture: 'fatture', Lyreco: 'lyreco', LyrecoFatture: 'lyfatture', Amazon: 'amazon', AmazonArticoli: 'amazonart', Clienti: 'clienti', Articoli: 'articoli', MagMov: 'magmov', DDT: 'ddt', Vendite: 'vendite', Incassi: 'incassi', Fornitori: 'fornitori', DocForn: 'docforn', Dipendenti: 'dipendenti', Presenze: 'presenze', Assenze: 'assenze', Carte: 'carte', Fondi: 'fondi', Spese: 'spese', Estratti: 'estratti' };
+  const KEY = { Movimenti: 'movimenti', GLS: 'gls', Gasolio: 'gasolio', Fatture: 'fatture', Clienti: 'clienti', Articoli: 'articoli', MagMov: 'magmov', DDT: 'ddt', Vendite: 'vendite', Incassi: 'incassi', Fornitori: 'fornitori', DocForn: 'docforn', Dipendenti: 'dipendenti', Presenze: 'presenze', Assenze: 'assenze', Carte: 'carte', Fondi: 'fondi', Spese: 'spese', Estratti: 'estratti' };
   function applyLocal(op) {
     if (op.sheet === 'Config') {
       if (op.action === 'delete') delete db.config[op.id];
       else { try { db.config[op.row.chiave] = JSON.parse(op.row.valore); } catch { db.config[op.row.chiave] = op.row.valore; } }
       return;
     }
-    const k = KEY[op.sheet];
+    const k = KEY[op.sheet]; if (!k) return; // foglio di una sezione eliminata
     if (!db[k]) db[k] = [];
     if (op.action === 'delete') { db[k] = db[k].filter(r => String(r.id) !== String(op.id)); return; }
     const i = db[k].findIndex(r => String(r.id) === String(op.row.id));
@@ -268,7 +268,9 @@
   /* ================= v95: settore di attività, moduli e nomi ================= */
   const SET = window.CDC_SETTORI || { list: [], moduli: [], sempre: [], piani: {}, get: () => null };
   const SET_DEF = { id: 'veicoli', n: 'Allestimento veicoli e attrezzature', sede: ['Piazzale', 'Piazzali'], acq: 'Attrezzatura', mod: {}, cat: null };
-  const MOD_K = ['piazzali', 'gls', 'gasolio', 'lyreco', 'amazon', 'torental', 'fischer', 'incassi', 'clienti', 'fornitori', 'magazzino', 'interni', 'vendite', 'dipendenti', 'notespese', 'cantieri', 'preventivi'];
+  // v346: sezioni eliminate: restano spente anche se nella Config «moduli» o nei permessi di un gestionale risultano ancora accese
+  const SEZ_TOLTE = ['torental', 'amazon', 'lyreco', 'fischer'];
+  const MOD_K = ['piazzali', 'gls', 'gasolio', 'incassi', 'clienti', 'fornitori', 'magazzino', 'interni', 'vendite', 'dipendenti', 'notespese', 'cantieri', 'preventivi'];
   /* v127: permessi per sezione — un dipendente vede solo le sezioni che il titolare gli ha dato ('r' vede, 'w' modifica) */
   const isDip = () => !!(me && !DEMO && me.ruolo === 'dipendente');
   const isOwnerU = () => !!(DEMO || !me || me.admin || me.ruolo === 'utente');
@@ -280,15 +282,16 @@
     if (me.ruolo === 'lettura') return 'r';
     return 'w';
   }
-  const SHEET_SEC = { Movimenti: 'attrezzatura', GLS: 'gls', Gasolio: 'gasolio', Fatture: 'fatture', Lyreco: 'lyreco', LyrecoFatture: 'lyreco', Amazon: 'amazon', AmazonArticoli: 'amazon', Clienti: 'clienti', Articoli: 'magazzino', MagMov: 'magazzino', DDT: 'vendite', Vendite: 'vendite', Incassi: 'incassi', Fornitori: 'fornitori', DocForn: 'fornitori', Dipendenti: 'dipendenti', Presenze: 'dipendenti', Assenze: 'dipendenti', Carte: 'notespese', Fondi: 'notespese', Spese: 'notespese', Estratti: 'notespese' };
-  const cfgSec = k => { k = String(k || ''); return /^pv:|^pvClienti$|^pvAcq|^pvLink|^pvList|^persList$|^servizi$|^pvRic|^box:|^bcx:/.test(k) ? 'preventivi' : /^tro:|^tr[A-Z]|^trClienti$|^torental/.test(k) ? 'torental' : /^fif?:|^fiFatt$/.test(k) ? 'fischer' : /^cnt/.test(k) ? 'cantieri' : 'impostazioni'; };
+  const SHEET_SEC = { Movimenti: 'attrezzatura', GLS: 'gls', Gasolio: 'gasolio', Fatture: 'fatture', Clienti: 'clienti', Articoli: 'magazzino', MagMov: 'magazzino', DDT: 'vendite', Vendite: 'vendite', Incassi: 'incassi', Fornitori: 'fornitori', DocForn: 'fornitori', Dipendenti: 'dipendenti', Presenze: 'dipendenti', Assenze: 'dipendenti', Carte: 'notespese', Fondi: 'notespese', Spese: 'notespese', Estratti: 'notespese' };
+  const cfgSec = k => { k = String(k || ''); return /^pv:|^pvClienti$|^pvAcq|^pvLink|^pvList|^persList$|^servizi$|^pvRic|^box:|^bcx:/.test(k) ? 'preventivi' : /^cnt/.test(k) ? 'cantieri' : 'impostazioni'; };
   const opSec = op => op.sheet === 'Config' ? cfgSec(op.row ? op.row.chiave : op.id) : (SHEET_SEC[op.sheet] || 'impostazioni');
-  const AREA_MOD = { gls: 'gls', gas: 'gasolio', ly: 'lyreco', am: 'amazon' };
+  const AREA_MOD = { gls: 'gls', gas: 'gasolio' };
   // la demo ricorda sul dispositivo il settore scelto; gli altri gestionali lo prendono dal registro «Gestionali»
   const settoreId = () => DEMO ? (LS.get('cdc_demo_set', '') || 'veicoli') : ((me && me.wsSettore) || (isMain() ? 'veicoli' : 'altro'));
   const settore = () => SET.get(settoreId()) || SET_DEF;
-  const modAvail = k => { if (k === 'cantieri' && settoreId() === 'veicoli') return !!(isMain() && !DEMO && me && me.admin && me.ruolo !== 'dipendente'); const m = SET.moduli.find(x => x.k === k); return !(m && m.only) || (settoreId() === m.only && isMain() && !DEMO); }; // v116: Torental è un cliente vero: non compare nella demo
+  const modAvail = k => { if (k === 'cantieri' && settoreId() === 'veicoli') return !!(isMain() && !DEMO && me && me.admin && me.ruolo !== 'dipendente'); const m = SET.moduli.find(x => x.k === k); return !(m && m.only) || (settoreId() === m.only && isMain() && !DEMO); }; // «only» in settori.js: sezione riservata a un settore del gestionale principale, mai nella demo
   function modOn(k) {
+    if (SEZ_TOLTE.includes(k)) return false;
     if (!MOD_K.includes(k)) return true;
     if (!modAvail(k)) return false;
     if (k === 'notespese' && !modOn('dipendenti')) return false; // servono i dipendenti
@@ -311,7 +314,7 @@
     CAT_DEF = [...new Set(RULES.map(r => r[0])), 'Altro'];
     AREAS = AREAS_ALL.filter(a => areaOn(a.k));
     PZ_AREAS = PZ_AREAS_ALL.filter(a => areaOn(a.k));
-    $$('.nav a[data-view]').forEach(a => { const v = a.dataset.view; if (MOD_K.includes(v)) a.hidden = !modOn(v) || (v === 'fischer' && isDip() && !secPerm(v)); else if (v !== 'impostazioni') a.hidden = isDip() && !secPerm(v); });
+    $$('.nav a[data-view]').forEach(a => { const v = a.dataset.view; if (MOD_K.includes(v)) a.hidden = !modOn(v); else if (v !== 'impostazioni') a.hidden = isDip() && !secPerm(v); });
     document.body.classList.toggle('is-dip', isDip()); document.body.classList.toggle('dip-noset', isDip() && !secPerm('impostazioni'));
     document.body.dataset.settore = s.id;
     lexSet(s);
@@ -439,14 +442,14 @@
   }
   function setSession(u, t) {
     const same = me && me.email === u.email && me.ws === u.ws && !me.demo && !u.demo;
-    if (!same) { queue = []; LS.set('cdc_queue', []); try { localStorage.removeItem('cdc_data'); } catch {} db = { movimenti: [], config: {}, ai: false, gls: [], gasolio: [], pdf: [], fatture: [], lyreco: [], lyfatture: [], amazon: [], amazonart: [] }; dbChanged(); }
+    if (!same) { queue = []; LS.set('cdc_queue', []); try { localStorage.removeItem('cdc_data'); } catch {} db = { movimenti: [], config: {}, ai: false, gls: [], gasolio: [], pdf: [], fatture: [] }; dbChanged(); }
     tok = t; LS.set('cdc_tok', tok);
     me = null; DEMO = !!u.demo; applyMe(u);
   }
   function lockApp(msg) {
     tok = ''; LS.set('cdc_tok', '');
     me = null; DEMO = false; try { localStorage.removeItem('cdc_me'); } catch {}
-    db = { movimenti: [], config: {}, ai: false, gls: [], gasolio: [], pdf: [], fatture: [], lyreco: [], lyfatture: [], amazon: [], amazonart: [] }; dbChanged();
+    db = { movimenti: [], config: {}, ai: false, gls: [], gasolio: [], pdf: [], fatture: [] }; dbChanged();
     try { localStorage.removeItem('cdc_data'); } catch {}
     clearTimeout(idbT); idbT = null; IDB.clear().catch(() => {}); try { localStorage.removeItem('cdc_snap'); } catch {} // uscendo, la copia dei dati sparisce dal dispositivo
     document.body.classList.remove('is-admin', 'is-demo', 'is-ro'); const bar = $('#demo-bar'); if (bar) bar.remove();
@@ -634,7 +637,7 @@
       const j = await post('all', since ? { since } : {});
       let changed = true;
       if (j.data && j.data.delta) changed = mergeDelta(j.data, j.v);
-      else db = { movimenti: j.data.movimenti || [], config: j.data.config || {}, ai: !!j.data.ai, aik: j.data.aiKeys || { gemini: !!j.data.ai }, aiFirst: j.data.aiFirst || 'gemini', v: j.v, gls: j.data.gls || (j.v >= 'cdc-1.1' ? [] : db.gls || []), gasolio: j.data.gasolio || (j.v >= 'cdc-1.2' ? [] : db.gasolio || []), pdf: j.data.pdf || [], fatture: j.data.fatture || (j.v >= 'cdc-1.4' ? [] : db.fatture || []), lyreco: j.data.lyreco || (j.v >= 'cdc-1.6' ? [] : db.lyreco || []), lyfatture: j.data.lyfatture || (j.v >= 'cdc-1.6' ? [] : db.lyfatture || []), amazon: j.data.amazon || (j.v >= 'cdc-1.7' ? [] : db.amazon || []), amazonart: j.data.amazonart || (j.v >= 'cdc-1.7' ? [] : db.amazonart || []) , clienti: j.data.clienti || [], articoli: j.data.articoli || [], magmov: j.data.magmov || [], ddt: j.data.ddt || [], vendite: j.data.vendite || [], incassi: j.data.incassi || [], fornitori: j.data.fornitori || [], dipendenti: j.data.dipendenti || [], presenze: j.data.presenze || [], assenze: j.data.assenze || [], carte: j.data.carte || [], fondi: j.data.fondi || [], spese: j.data.spese || [], estratti: j.data.estratti || [], staff: j.data.staff || [], fullT: j.data.t ? Date.now() : 0 };
+      else db = { movimenti: j.data.movimenti || [], config: j.data.config || {}, ai: !!j.data.ai, aik: j.data.aiKeys || { gemini: !!j.data.ai }, aiFirst: j.data.aiFirst || 'gemini', v: j.v, gls: j.data.gls || (j.v >= 'cdc-1.1' ? [] : db.gls || []), gasolio: j.data.gasolio || (j.v >= 'cdc-1.2' ? [] : db.gasolio || []), pdf: j.data.pdf || [], fatture: j.data.fatture || (j.v >= 'cdc-1.4' ? [] : db.fatture || []), clienti: j.data.clienti || [], articoli: j.data.articoli || [], magmov: j.data.magmov || [], ddt: j.data.ddt || [], vendite: j.data.vendite || [], incassi: j.data.incassi || [], fornitori: j.data.fornitori || [], dipendenti: j.data.dipendenti || [], presenze: j.data.presenze || [], assenze: j.data.assenze || [], carte: j.data.carte || [], fondi: j.data.fondi || [], spese: j.data.spese || [], estratti: j.data.estratti || [], staff: j.data.staff || [], fullT: j.data.t ? Date.now() : 0 };
       db.syncT = j.data.t || 0;
       if (j.data.user) { const us = JSON.stringify(j.data.user); if (us !== pullMe) { pullMe = us; applyMe(j.data.user); } } // v335: menu e intestazioni si rifanno solo se il profilo è cambiato
       pulledAt = Date.now(); online = true;
@@ -703,7 +706,7 @@
   const rowsSoc = () => soc ? db.movimenti.filter(r => (r.societa || 'Soluzione Veicolare') === soc) : db.movimenti;
 
   /* ================= Router ================= */
-  const TITLES = { home: 'Dashboard', piazzali: 'Piazzali', preventivi: 'Preventivi', attrezzatura: 'Attrezzatura', movimenti: 'Attrezzatura', articoli: 'Attrezzatura', gls: 'GLS Attrezzati', gasolio: 'Gasolio', fatture: 'Fatture', torental: 'Torental', fischer: 'Fischer', lyreco: 'Lyreco', amazon: 'Amazon', impostazioni: 'Impostazioni', utenti: 'Utenti e gestionali', clienti: 'Clienti', interni: 'Documenti interni', magazzino: 'Magazzino', vendite: 'DDT e fatture', incassi: 'Incassi', fornitori: 'Fornitori', analisi: 'Analisi', dipendenti: 'Dipendenti', notespese: 'Nota spese', cantieri: 'Preventivi lavori' };
+  const TITLES = { home: 'Dashboard', piazzali: 'Piazzali', preventivi: 'Preventivi', attrezzatura: 'Attrezzatura', movimenti: 'Attrezzatura', articoli: 'Attrezzatura', gls: 'GLS Attrezzati', gasolio: 'Gasolio', fatture: 'Fatture', impostazioni: 'Impostazioni', utenti: 'Utenti e gestionali', clienti: 'Clienti', interni: 'Documenti interni', magazzino: 'Magazzino', vendite: 'DDT e fatture', incassi: 'Incassi', fornitori: 'Fornitori', analisi: 'Analisi', dipendenti: 'Dipendenti', notespese: 'Nota spese', cantieri: 'Preventivi lavori' };
   let prevView = '', gKeep = false;
   function go() {
     prevView = view;
@@ -720,9 +723,6 @@
     if (view === 'gls') { glsAnim = true; if (prevView !== 'gls' && !gKeep) gMonth = ALLM; gKeep = false; }
     if (view === 'gasolio') gasAnim = true;
     if (view === 'fatture') faAnim = true;
-    if (view === 'torental') trAnim = true;
-    if (view === 'lyreco') lyAnim = true;
-    if (view === 'amazon') amAnim = true;
     if (view === 'piazzali') pzAnim = true;
     if (view === 'preventivi') { pvAnim = true; if (prevView !== 'preventivi') { pvTab = 'cat'; pvSup = pvDef(); pvAll = true; pvFromAll = false; pvItem = ''; pvGroup = ''; pvQ = ''; pvCl = ''; pvEdit = ''; } if (pvGoto) { pvTab = 'prev'; pvEdit = pvGoto; pvItem = ''; pvGoto = ''; } }
     $$('.view').forEach(v => (v.hidden = v.dataset.v !== view));
@@ -732,8 +732,8 @@
     $$('.sub-tabs a').forEach(x => x.classList.toggle('on', x.dataset.st === view));
     $('#title').textContent = ['attrezzatura', 'movimenti', 'articoli'].includes(view) ? (settore().acq || 'Acquisti') : TITLES[view];
     { const at = $('#add-top span'), acqV = ['attrezzatura', 'movimenti', 'articoli'].includes(view); if (at) at.textContent = acqV ? 'Registra DDT o fattura' : view === 'gasolio' ? 'Nuovo rifornimento' : view === 'fatture' ? 'Nuova fattura' : 'Nuovo movimento'; }
-    $('#fab').hidden = secPerm(view) !== 'w' || ['clienti', 'magazzino', 'interni', 'vendite', 'incassi', 'fornitori', 'analisi', 'dipendenti', 'notespese', 'cantieri'].includes(view) || view === 'preventivi' || view === 'utenti' || view === 'piazzali' || view === 'impostazioni' || view === 'gls' || view === 'home' || view === 'torental' || view === 'fischer' || view === 'lyreco' || view === 'amazon';
-    $('#add-top').style.visibility = secPerm(view) !== 'w' || ['clienti', 'magazzino', 'interni', 'vendite', 'incassi', 'fornitori', 'analisi', 'dipendenti', 'notespese', 'cantieri'].includes(view) || view === 'preventivi' || view === 'utenti' || view === 'impostazioni' || view === 'piazzali' || view === 'gls' || view === 'gasolio' || view === 'home' || view === 'fatture' || view === 'torental' || view === 'fischer' || view === 'lyreco' || view === 'amazon' ? 'hidden' : '';
+    $('#fab').hidden = secPerm(view) !== 'w' || ['clienti', 'magazzino', 'interni', 'vendite', 'incassi', 'fornitori', 'analisi', 'dipendenti', 'notespese', 'cantieri'].includes(view) || view === 'preventivi' || view === 'utenti' || view === 'piazzali' || view === 'impostazioni' || view === 'gls' || view === 'home';
+    $('#add-top').style.visibility = secPerm(view) !== 'w' || ['clienti', 'magazzino', 'interni', 'vendite', 'incassi', 'fornitori', 'analisi', 'dipendenti', 'notespese', 'cantieri'].includes(view) || view === 'preventivi' || view === 'utenti' || view === 'impostazioni' || view === 'piazzali' || view === 'gls' || view === 'gasolio' || view === 'home' || view === 'fatture' ? 'hidden' : '';
     if (view !== 'movimenti') { sel.clear(); selMode = false; $('#selbar').hidden = true; document.body.classList.remove('has-sel'); }
     render();
     window.scrollTo(0, 0);
@@ -778,14 +778,14 @@
     applySettore();
     if (!navEd) navApply(); // la Config del menu può arrivare con una sincronizzazione successiva
     ivaUI();
-    const fn = { home: renderOverview, piazzali: renderPz, preventivi: renderPv, attrezzatura: renderHome, movimenti: renderMov, articoli: renderArt, gls: renderGls, gasolio: renderGas, fatture: renderFat, torental: renderTor, fischer: renderFi, lyreco: renderLy, amazon: renderAm, impostazioni: renderSettings, clienti: renderCli, magazzino: renderMag, interni: renderInt, vendite: renderVen, incassi: renderInc, fornitori: renderForn, analisi: renderAn, dipendenti: renderDip, notespese: renderNs, cantieri: renderCn }[view];
+    const fn = { home: renderOverview, piazzali: renderPz, preventivi: renderPv, attrezzatura: renderHome, movimenti: renderMov, articoli: renderArt, gls: renderGls, gasolio: renderGas, fatture: renderFat, impostazioni: renderSettings, clienti: renderCli, magazzino: renderMag, interni: renderInt, vendite: renderVen, incassi: renderInc, fornitori: renderForn, analisi: renderAn, dipendenti: renderDip, notespese: renderNs, cantieri: renderCn }[view];
     fn && fn();
   }
   const sub = t => { $('#subtitle').textContent = t || ''; };
   /* v121: Analisi — cerca, filtra, raggruppa ed esporta tutti i dati (analisi.js, caricato quando serve) */
   async function renderAn() {
     const el = $('#an-body'); if (!el) return;
-    if (!window.CDC_AN) { el.innerHTML = '<div class="card"><div class="empty">Carico l\'analisi…</div></div>'; try { await loadLib('analisi.js?v=127'); } catch { el.innerHTML = '<div class="card"><div class="empty">Analisi non disponibile: controlla la connessione e riprova</div></div>'; return; } if (view !== 'analisi') return; }
+    if (!window.CDC_AN) { el.innerHTML = '<div class="card"><div class="empty">Carico l\'analisi…</div></div>'; try { await loadLib('analisi.js?v=346'); } catch { el.innerHTML = '<div class="card"><div class="empty">Analisi non disponibile: controlla la connessione e riprova</div></div>'; return; } if (view !== 'analisi') return; }
     window.CDC_AN.render(el, {
       db: () => db, num, esc, eur, eur0, fmtNum, dIt, toast, busy, sub, isMain, ivaRate,
       modOn: k => modOn(k), lyName: c => lyName(c), pvList, pvTotals, pvFatt, giacMap, fMatch: (f, n) => fMatch(f, n),
@@ -795,39 +795,8 @@
     });
   }
 
-  /* v183: Fischer — ordini al fornitore Fischer (fischer.js, caricato quando serve; solo gestionale principale, settore veicoli) */
-  async function renderFi() {
-    const el = $('#fi-body'); if (!el) return;
-    if (!window.CDC_FI) { el.innerHTML = '<div class="card"><div class="empty">Carico Fischer…</div></div>'; try { await (renderFi.L || (renderFi.L = loadLib('fischer.js?v=189').catch(e => { renderFi.L = null; throw e; }))); } catch { el.innerHTML = '<div class="card"><div class="empty">Sezione non caricata: controlla la connessione e riprova</div></div>'; return; } }
-    if (!window.CDC_FI || $('#fi-body') !== el) return;
-    window.CDC_FI.render(el, {
-      db: () => db, cfg, write, quiet: ops => { applyMany(ops); if (!isLocal()) queue.push(...ops); save(); flush(); },
-      api, busy, toast, esc, eur, eur0, fmtNum, shortDate, countTo, sub, loadLib, today, reduced, isLocal, isAuth: e => e instanceof AuthError,
-      cdcs: () => lyCdcList().filter(c => c.cod !== LY_NONE), cdcName: cod => lyName(cod), guess: name => pzGuess(name),
-      openDoc, canWrite: () => secPerm('fischer') === 'w',
-      ivaOn: () => ivaOn, geo: c => lyGeo(c), map: pzMap, loadXlsx, ORG, pdfKit: async () => { const [jsPDF, logo, fonts] = await Promise.all([loadPdf(), logoPng(), loadFonts()]); return { jsPDF, logo, fonts }; }
-    });
-  }
-  // scheda Fischer nella Dashboard: ordini ancora da fatturare per piazzale (non sommati alla spesa: sono già negli acquisti e nelle fatture)
-  function fiMini() {
-    if (!modOn('fischer') || (isDip() && !secPerm('fischer'))) return '';
-    const fa = cfg('fiFatt') || {}, F = Object.keys(db.config || {}).filter(k => k.startsWith('fif:')).map(k => cfg(k)).filter(f => f && f.id && f.tipo !== 'TD02' && Array.isArray(f.righe));
-    const mu = f => ivaOn ? 1 + num(f.ivaPct) / 100 : 1, P = new Map(); // parte di fattura = fattura × piazzale (la spunta «fatturato» è per ognuna)
-    F.forEach(f => f.righe.forEach(x => { const k = f.id + '|' + String(x.pz || '').toUpperCase().trim(), p = P.get(k) || { f, pz: x.pz || '—', imp: 0 }; p.imp += num(x.importo) * mu(f); P.set(k, p); }));
-    const parts = [...P.entries()].map(([k, p]) => ({ k, ...p, imp: r2(p.imp), done: !!fa[k] })), todo = parts.filter(p => !p.done), tT = r2(todo.reduce((a, p) => a + p.imp, 0));
-    const tot = r2(F.reduce((a, f) => a + num(f.imponibile) * mu(f), 0)), O = Object.keys(db.config || {}).filter(k => k.startsWith('fi:')).map(k => cfg(k)).filter(o => o && o.id && o.stato !== 'annullato');
-    const nm = pz => { const c = pzGuess(pz); return c ? lyName(c) : pz; };
-    const by = [...groupBy(todo, p => nm(p.pz))].map(([k, v]) => ({ k, n: v.length, t: r2(v.reduce((a, p) => a + p.imp, 0)) })).sort((a, b) => b.t - a.t).slice(0, 3);
-    return `<a class="card db-mini a-fi" href="#fischer">
-            <div class="db-ah"><span class="ov-ic"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h5"/></svg></span><span class="db-at">Acquisti Fischer</span><svg class="db-go" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></div>
-            ${F.length || O.length ? `<div class="db-mv"><b>${eur0(tT)}</b><span>da fatturare ai piazzali · ${todo.length} ${todo.length === 1 ? 'ordine' : 'ordini'}</span></div>
-            ${by.length ? `<div class="db-ml">${by.map(x => `<div class="db-mli"><span><b>${esc(x.k)}</b><small>${x.n} ${x.n === 1 ? 'ordine' : 'ordini'}</small></span><strong>${eur0(x.t)}</strong></div>`).join('')}</div>` : ''}
-            <div class="db-an">${F.length ? `acquistato ${eur0(tot)} in ${F.length} ordini · ` : ''}non sommati alla spesa</div>` : '<div class="db-an">Carica i PDF Fischer dalla sezione Fischer</div>'}
-          </a>`;
-  }
-
   /* v127: Dipendenti e presenze (dipendenti.js, caricato quando serve) */
-  const PERM_SEC = ['home', 'piazzali', 'attrezzatura', 'gls', 'gasolio', 'fatture', 'incassi', 'vendite', 'clienti', 'fornitori', 'magazzino', 'interni', 'lyreco', 'amazon', 'preventivi', 'torental', 'fischer', 'analisi', 'dipendenti', 'notespese', 'cantieri', 'impostazioni'];
+  const PERM_SEC = ['home', 'piazzali', 'attrezzatura', 'gls', 'gasolio', 'fatture', 'incassi', 'vendite', 'clienti', 'fornitori', 'magazzino', 'interni', 'preventivi', 'analisi', 'dipendenti', 'notespese', 'cantieri', 'impostazioni'];
   const secTitle = k => k === 'piazzali' ? (settore().sede || [, 'Sedi'])[1] : k === 'attrezzatura' ? (settore().acq || 'Acquisti') : k === 'impostazioni' ? 'Impostazioni dell\'azienda' : TITLES[k];
   async function renderDip() {
     const el = $('#dp-body'); if (!el) return;
@@ -1466,7 +1435,7 @@
     const stat = (l, v, s2) => `<div class="st-stat"><span>${l}</span><b>${v}</b>${s2 ? `<small>${s2}</small>` : ''}</div>`;
     $('#s-conn').innerHTML = stat('Dati salvati in', DEMO ? 'Nessuno (demo)' : isLocal() ? 'Questo dispositivo' : 'Foglio Google') + (!isLocal() ? stat('Versione script', esc(db.v || '—')) : '')
       + stat('Acquisti attrezzatura', fmtNum(db.movimenti.length, 0), nd ? `${fmtNum(nd, 0)} senza data` : 'tutti con data')
-      + stat('Ordini e fatture', fmtNum(amOrd().length + new Set(lyRows().map(r => r.fattura)).size + faRows().length, 0), [areaOn('am') && 'Amazon', areaOn('ly') && 'Lyreco', 'fornitori'].filter(Boolean).join(', '));
+      + stat('Fatture fornitori', fmtNum(faRows().length, 0));
     $('#s-pull').closest('.st-row').hidden = isLocal();
     { const K = db.aik || { gemini: !!db.ai }, on = [K.gemini && 'Gemini', K.openai && 'ChatGPT'].filter(Boolean);
       $('#s-ai-st').textContent = isLocal() ? 'Disponibile solo con il Foglio Google collegato.' : on.length ? `Chiavi attive: ${on.join(' e ')}${on.length > 1 ? ` · si usa prima ${db.aiFirst === 'openai' ? 'ChatGPT' : 'Gemini'}, l'altra se dà errore` : ''}.` : 'Nessuna chiave: le funzioni IA sono spente.';
@@ -1477,7 +1446,7 @@
     $('#s-classify-row').hidden = !aiReady();
     // piazzali e collegamenti
     const C = lyCdcList().filter(c => c.cod !== LY_NONE), nn = pzNames(), da = nn.filter(x => x.cod === PZ_NC).length, prop = nn.filter(x => x.how === 'auto' && !x.set).length;
-    $('#s-pz-n').textContent = `${C.length} piazzali (${C.slice(0, 4).map(c => pzName(c.n)).join(', ')}${C.length > 4 ? '…' : ''}) · usati da Lyreco, Amazon e dalla sezione Piazzali.`;
+    $('#s-pz-n').textContent = `${C.length} piazzali (${C.slice(0, 4).map(c => pzName(c.n)).join(', ')}${C.length > 4 ? '…' : ''}) · usati dalla sezione Piazzali.`;
     $('#s-pz-link').innerHTML = nn.length ? `${nn.length} nomi da attrezzatura, GLS e gasolio${da ? ` · <b class="st-warn">${da} da collegare</b>` : ''}${prop ? ` · ${prop} proposti dall'app da confermare` : ''}${!da && !prop ? ' · tutti collegati' : ''}` : 'Nessun nome da collegare.';
     // budget
     const bud = budget(), CC = centri(), spent = c => sumT(db.movimenti.filter(r => r.centro === c));
@@ -3065,24 +3034,23 @@
      DASHBOARD GENERALE — tutte le aree di spesa
      ========================================================= */
   let ovP = '', ovAnim = true, snapShown = false, snapT = null;
+  const snapKey = () => dbKey() + '|v346'; // da alzare quando cambiano i blocchi della Dashboard: la copia vecchia non si mostra più
   // v132: tiene l'ultima Dashboard (a animazioni finite) per mostrarla subito alla prossima apertura
   function snapSave() {
     clearTimeout(snapT);
-    snapT = setTimeout(() => { try { const h = $('#v-home'); if (view !== 'home' || ovP || DEMO || isLocal() || !h || h.hidden || document.hidden) return; if ([...h.querySelectorAll('*')].some(e => e._raf)) return snapSave(); const html = h.innerHTML; if (html.length < 1.5e6) LS.set('cdc_snap', { k: dbKey(), h: html, s: ($('#subtitle') || {}).textContent || '' }); } catch {} }, 3500);
+    snapT = setTimeout(() => { try { const h = $('#v-home'); if (view !== 'home' || ovP || DEMO || isLocal() || !h || h.hidden || document.hidden) return; if ([...h.querySelectorAll('*')].some(e => e._raf)) return snapSave(); const html = h.innerHTML; if (html.length < 1.5e6) LS.set('cdc_snap', { k: snapKey(), h: html, s: ($('#subtitle') || {}).textContent || '' }); } catch {} }, 3500);
   }
   const AREAS_ALL = [
     { k: 'att', t: 'Attrezzatura', go: 'attrezzatura', ic: '<path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>' },
     { k: 'gls', t: 'Spedizioni GLS', go: 'gls', ic: '<path d="M2 7h11v9H2zM13 10h4l3 3v3h-7z"/><circle cx="6" cy="17.5" r="1.8"/><circle cx="16.5" cy="17.5" r="1.8"/>' },
     { k: 'gas', t: 'Gasolio e noleggi', go: 'gasolio', ic: '<path d="M4 21V5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v16M3 21h13M7 7h5v4H7zM15 9h2a2 2 0 0 1 2 2v6a1.5 1.5 0 0 0 3 0V8l-3-3"/>' },
-    { k: 'ly', t: 'Lyreco', go: 'lyreco', ic: '<path d="M9 4h6v3H9z"/><path d="M15 5h3a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h3M9 12h6M9 16h4"/>' },
-    { k: 'am', t: 'Amazon', go: 'amazon', ic: '<path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10M7.5 5l9 4"/>' }
   ];
   let AREAS = AREAS_ALL; // v95: solo le aree dei moduli accesi
-  const ovMonthOf = { att: r => validD(r.data) ? String(r.data).slice(0, 7) : '', gls: r => r.mese || '', gas: r => String(r.data || '').slice(0, 7), ly: r => String(r.data || '').slice(0, 7), am: o => String(o.data || '').slice(0, 7) };
-  const ovRows = () => ({ att: db.movimenti || [], gls: glsRows(), gas: gasRows(), ly: lyRows(), am: amOrd() });
-  const ovVal = { att: arr => sumT(arr), gls: arr => gTot(arr) * gMul(), gas: (arr, m) => (gCost(arr) + gasRentTot() * rentMonths(m).length) * gMul(), ly: arr => lySum(arr), am: arr => amSum(arr) };
-  const ovShort = { att: 'Attrezzatura', gls: 'GLS', gas: 'Gasolio', ly: 'Lyreco', am: 'Amazon', fat: 'Fatture' };
-  // v95: nei settori senza Torental la scheda accanto alle fatture riassume i preventivi
+  const ovMonthOf = { att: r => validD(r.data) ? String(r.data).slice(0, 7) : '', gls: r => r.mese || '', gas: r => String(r.data || '').slice(0, 7) };
+  const ovRows = () => ({ att: db.movimenti || [], gls: glsRows(), gas: gasRows() });
+  const ovVal = { att: arr => sumT(arr), gls: arr => gTot(arr) * gMul(), gas: (arr, m) => (gCost(arr) + gasRentTot() * rentMonths(m).length) * gMul() };
+  const ovShort = { att: 'Attrezzatura', gls: 'GLS', gas: 'Gasolio', fat: 'Fatture' };
+  // la scheda accanto alle fatture riassume i preventivi
   function ovPvMini() {
     let L = []; try { L = pvList(); } catch {}
     const tot = p => { try { return pvAmt(pvTotals(p)); } catch { return 0; } };
@@ -3103,9 +3071,9 @@
     { k: 'aree', t: 'Schede delle aree di spesa', d: 'Una scheda per ogni area (attrezzatura, GLS, gasolio…)', w: 12, av: () => AREAS.length > 1 },
     { k: 'trend', t: 'Spesa mese per mese', d: 'Grafico a barre', w: 7 },
     { k: 'peso', t: 'Peso delle aree', d: 'Quanto pesa ogni area sul totale', w: 5 },
-    { k: 'pz', t: 'Forniture per piazzale', d: 'Acquisti divisi per centro o piazzale', w: 7 },
+    { k: 'pz', t: 'Acquisti per centro', d: 'Acquisti divisi per centro di costo', w: 7 },
     { k: 'fatture', t: 'Fatture fornitori', d: 'Da pagare e scadute', w: 5 },
-    { k: 'extra', t: 'Preventivi / listino', d: 'Riepilogo dei preventivi o del listino', w: 5 },
+    { k: 'extra', t: 'Preventivi', d: 'Riepilogo dei preventivi ai clienti', w: 5 },
     { k: 'interni', t: 'Documenti interni', d: 'Consumi interni per centro di costo e merce in viaggio', w: 5, av: () => modOn('interni') },
     { k: 'verifica', t: 'Cose da verificare', d: 'Controlli e anomalie nei dati', w: 7, top: 1 },
     { k: 'feed', t: 'Ultimi movimenti', d: 'Le ultime registrazioni di tutte le aree', w: 5, top: 1 },
@@ -3175,8 +3143,7 @@
     const mName = k => MESI[Number(k.slice(5)) - 1].replace(/^./, c => c.toUpperCase());
     P.fat = ovP ? faRows().filter(r => String(r.data).slice(0, 7) === ovP) : faRows();
     const CK = allChecks(P, ovP).filter(x => areaOn(x.a)), ckW = CK.filter(x => x.t === 'warn').length;
-    const lyDocsN = new Set(P.ly.map(r => r.fattura)).size, amA = amArts(P.am);
-    const nDocs = P.att.length + (areaOn('gls') ? P.gls.length : 0) + (areaOn('gas') ? P.gas.length : 0) + (areaOn('ly') ? lyDocsN : 0) + (areaOn('am') ? P.am.length : 0);
+    const nDocs = P.att.length + (areaOn('gls') ? P.gls.length : 0) + (areaOn('gas') ? P.gas.length : 0);
     const active = AREAS.filter(a => V[a.k] > 0 || P[a.k].length);
     // sparkline
     const spark = (k, i) => {
@@ -3190,25 +3157,18 @@
     const stats = {
       att: () => [[fmtNum(P.att.length, 0), 'righe'], [new Set(P.att.map(r => r.centro).filter(Boolean)).size, 'centri']],
       gls: () => [[fmtNum(P.gls.length, 0), 'spedizioni'], [gSum(P.gls, 'kgTass') ? fmtNum(gTot(P.gls) / gSum(P.gls, 'kgTass') * gMul(), 2) + ' €' : '—', 'al kg']],
-      gas: () => [[fmtNum(lit, 0) + ' L', 'litri'], [eur0(gasRentTot() * rentMonths(ovP).length * gMul()), 'noleggi']],
-      ly: () => [[lyDocsN, 'fatture'], [new Set(P.ly.map(r => r.cdc || LY_NONE).filter(c => c !== LY_NONE)).size, 'piazzali']],
-      am: () => [[P.am.length, 'ordini'], [new Set(P.am.map(o => o.cdc || LY_NONE).filter(c => c !== LY_NONE)).size, 'piazzali']]
+      gas: () => [[fmtNum(lit, 0) + ' L', 'litri'], [eur0(gasRentTot() * rentMonths(ovP).length * gMul()), 'noleggi']]
     };
     const note = {
       gas: () => noPrice ? 'solo noleggi · prezzo €/L da impostare' : '',
       att: () => !ovP && undated ? `${eur0(undated)} senza data` : '',
-      am: () => { const e = P.am.filter(amEst).length; return e ? `${e} ordini con IVA stimata` : ''; },
-      ly: () => { const n = P.ly.filter(r => (r.cdc || LY_NONE) === LY_NONE).length; return n ? `${n} righe da attribuire` : ''; },
       gls: () => ''
     };
-    // forniture per piazzale (Lyreco + Amazon)
-    const pzGen = !areaOn('ly') && !areaOn('am'); // v95: senza Lyreco e Amazon la scheda mostra gli acquisti per centro
-    const pz = pzGen ? [...groupBy(P.att, r => String(r.centro || '').trim() || '—')].map(([k, v]) => ({ c: { cod: k === '—' ? LY_NONE : k, n: k === '—' ? 'Senza centro' : k, citta: '' }, ly: 0, am: 0, at: sumT(v), n: v.length })).map(x => ({ ...x, t: x.at })).filter(x => x.t > 0).sort((a, b) => (a.c.cod === LY_NONE) - (b.c.cod === LY_NONE) || b.t - a.t)
-      : lyCdcList().map(c => ({ c, ly: areaOn('ly') ? lySum(P.ly.filter(r => (r.cdc || LY_NONE) === c.cod)) : 0, am: areaOn('am') ? amSum(P.am.filter(o => (o.cdc || LY_NONE) === c.cod)) : 0 })).map(x => ({ ...x, t: x.ly + x.am })).filter(x => x.t > 0).sort((a, b) => (a.c.cod === LY_NONE) - (b.c.cod === LY_NONE) || b.t - a.t);
+    // acquisti per centro di costo (na = righe senza centro, in fondo)
+    const pz = [...groupBy(P.att, r => String(r.centro || '').trim() || '—')].map(([k, v]) => ({ na: k === '—', n: k === '—' ? 'Senza centro' : k, r: v.length, t: sumT(v) })).filter(x => x.t > 0).sort((a, b) => a.na - b.na || b.t - a.t);
     const pzT = pz.reduce((s, x) => s + x.t, 0), pzM = Math.max(1, ...pz.map(x => x.t));
-    // fatture e Torental
+    // fatture
     const F = P.fat, open = F.filter(r => !faPaid(r)), late = F.filter(faLate);
-    let TK = null; try { const TD = trData(); if (TD && TD.kit && TD.kit.length) { const pr = TD.kit.map(k => trCalc(k, TD).fattura).filter(v => v > 0); TK = { n: TD.kit.length, s: (TD.sing || []).length, min: Math.min(...pr), max: Math.max(...pr), tr: num(TD.transferta), kits: TD.kit.map(k => ({ n: trShort(k.n), cod: k.cod, p: trCalc(k, TD).fattura })).sort((a, b) => b.p - a.p) }; } } catch { TK = null; }
 
     const BL = {
       pl: () => ovPL(),
@@ -3227,7 +3187,7 @@
         <div class="gh-kpis db-kpis">
           <div class="gh-k"><span>Media mensile</span><b data-ovk="0">0 €</b><small>${byM.length} ${byM.length === 1 ? 'mese' : 'mesi'} con dati</small></div>
           <div class="gh-k"><span>Mese più alto</span><b>${top ? esc(mName(top.m)) : '—'}</b><small>${top ? esc(eur0(top.t)) : ''}</small></div>
-          <div class="gh-k"><span>Documenti registrati</span><b data-ovk="1">0</b><small>${['acquisti', areaOn('gls') && 'spedizioni', areaOn('gas') && 'pieni', (areaOn('ly') || areaOn('am')) && 'fatture e ordini'].filter(Boolean).join(', ')}</small></div>
+          <div class="gh-k"><span>Documenti registrati</span><b data-ovk="1">0</b><small>${['acquisti', areaOn('gls') && 'spedizioni', areaOn('gas') && 'pieni'].filter(Boolean).join(', ')}</small></div>
           <div class="gh-k"><span>Da controllare</span><b data-ovk="2">0</b><small>${CK.length ? `${ckW} importanti` : 'tutto in ordine'}</small></div>
         </div>
       </div>`,
@@ -3251,14 +3211,14 @@
           </a>`).join('')}
           <div class="db-stot"><span>Totale</span><b>${eur(T)}</b></div>
         </div>`,
-      pz: () => `<div class="card db-pz"><div class="card-h"><h3>${pzGen ? 'Acquisti per centro' : 'Forniture per piazzale'}</h3><span class="muted small">${pzGen ? 'Attrezzatura' : [areaOn('ly') && 'Lyreco', areaOn('am') && 'Amazon'].filter(Boolean).join(' + ')} · ${ivaLbl()}</span></div>
-          ${pz.length ? `<div class="db-pzl">${pz.map((x, i) => `<div class="db-pr${x.c.cod === LY_NONE ? ' na' : ''}" style="--d:${200 + i * 45}ms">
-              <span class="db-pn">${x.c.cod === LY_NONE ? '?' : i + 1}</span>
-              <span class="db-pm"><span class="db-pt"><b>${esc(x.c.n)}</b><strong>${eur0(x.t)}</strong></span>
-                <span class="db-pb" style="width:${(x.t / pzM * 100).toFixed(1)}%">${x.ly > 0 ? `<i class="a-ly" style="flex:${x.ly}" title="Lyreco ${esc(eur(x.ly))}"></i>` : ''}${x.am > 0 ? `<i class="a-am" style="flex:${x.am}" title="Amazon ${esc(eur(x.am))}"></i>` : ''}${x.at > 0 ? `<i class="a-att" style="flex:${x.at}"></i>` : ''}</span>
-                <small>${pzGen ? `${x.n} righe` : esc(x.c.cod)}${x.c.citta ? ' · ' + esc(x.c.citta) : ''} · ${fmtNum(pct(x.t, pzT), 1)}%${x.ly > 0 ? ` · Lyreco ${eur0(x.ly)}` : ''}${x.am > 0 ? ` · Amazon ${eur0(x.am)}` : ''}</small></span>
+      pz: () => `<div class="card db-pz"><div class="card-h"><h3>Acquisti per centro</h3><span class="muted small">Attrezzatura · ${ivaLbl()}</span></div>
+          ${pz.length ? `<div class="db-pzl">${pz.map((x, i) => `<div class="db-pr${x.na ? ' na' : ''}" style="--d:${200 + i * 45}ms">
+              <span class="db-pn">${x.na ? '?' : i + 1}</span>
+              <span class="db-pm"><span class="db-pt"><b>${esc(x.n)}</b><strong>${eur0(x.t)}</strong></span>
+                <span class="db-pb" style="width:${(x.t / pzM * 100).toFixed(1)}%"><i class="a-att" style="flex:1"></i></span>
+                <small>${fmtNum(x.r, 0)} ${x.r === 1 ? 'riga' : 'righe'} · ${fmtNum(pct(x.t, pzT), 1)}%</small></span>
             </div>`).join('')}</div>
-            <div class="ov-leg db-leg">${pzGen ? '<span class="a-att"><i></i>Attrezzatura</span>' : (areaOn('ly') ? '<span class="a-ly"><i></i>Lyreco</span>' : '') + (areaOn('am') ? '<span class="a-am"><i></i>Amazon</span>' : '')}<span class="muted">${pz.filter(x => x.c.cod !== LY_NONE).length} ${pzGen ? 'centri' : 'piazzali'} · ${eur0(pzT)}</span></div>` : `<div class="empty">${pzGen ? 'Nessun acquisto nel periodo' : 'Nessuna fornitura nel periodo'}</div>`}
+            <div class="ov-leg db-leg"><span class="a-att"><i></i>Attrezzatura</span><span class="muted">${pz.filter(x => !x.na).length} centri · ${eur0(pzT)}</span></div>` : '<div class="empty">Nessun acquisto nel periodo</div>'}
         </div>`,
       fatture: () => `<a class="card db-mini a-fat" href="#fatture">
             <div class="db-ah"><span class="ov-ic"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h5"/></svg></span><span class="db-at">Fatture fornitori</span><svg class="db-go" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></div>
@@ -3267,15 +3227,10 @@
             ${open.length ? `<div class="db-ml">${open.slice().sort((a, b) => String(a.scadenza || '9').localeCompare(String(b.scadenza || '9'))).slice(0, 3).map(r => `<div class="db-mli${faLate(r) ? ' late' : ''}"><span><b>${esc(String(r.fornitore || '—').split(/\s+/).slice(0, 2).join(' '))}</b><small>n. ${esc(r.numero || '—')}${validD(r.scadenza) ? ` · ${faLate(r) ? 'scaduta il' : 'scade il'} ${esc(shortDate(r.scadenza))}` : ''}</small></span><strong>${eur(num(r.totale))}</strong></div>`).join('')}</div>` : ''}
             <div class="db-an">non sommate alla spesa: sono già negli acquisti</div>
           </a>`,
-      extra: () => `${modOn('torental') ? `<a class="card db-mini a-tr" href="#torental">
-            <div class="db-ah"><span class="ov-ic"><svg viewBox="0 0 24 24"><path d="M3 7h12v9H3zM15 10h3.5L21 13v3h-6"/><circle cx="7" cy="17.5" r="1.7"/><circle cx="17.5" cy="17.5" r="1.7"/><path d="M6 10.5h6"/></svg></span><span class="db-at">Listino Torental</span><svg class="db-go" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></div>
-            ${TK ? `<div class="db-mv"><b>${TK.n} kit</b><span>da ${eur0(TK.min)} a ${eur0(TK.max)}</span></div>
-            <div class="db-ml">${TK.kits.slice(0, 3).map(k => `<div class="db-mli"><span><b>${esc(k.n)}</b><small>${k.cod ? 'cod. ' + esc(k.cod) : 'senza codice'}</small></span><strong>${eur(k.p)}</strong></div>`).join('')}</div>
-            <div class="db-an">listino di vendita, non è una spesa · ${TK.s} articoli singoli · transferta ${eur0(TK.tr)}/giorno</div>` : '<div class="db-an">Importa il listino dalla sezione Torental</div>'}
-          </a>` : ovPvMini()}${fiMini()}`,
+      extra: () => ovPvMini(),
       interni: () => xiDash(),
       verifica: () => `<div class="card ov-ck" id="ov-ck"><div class="card-h"><h3>Cose da verificare</h3><span class="muted small">${CK.length ? `${CK.length} punti · ${ckW} importanti` : 'tutto coincide'}</span></div>
-        <div class="ov-ckf">${[['', 'Tutte', CK.length], ...['att', 'gls', 'gas', 'ly', 'am', 'fat'].filter(areaOn).map(k => [k, ovShort[k], CK.filter(x => x.a === k).length])].filter(([k, , n]) => !k || n).map(([k, l, n]) => `<button type="button" class="ov-cf${k === '' ? ' on' : ''}" data-ckf="${k}">${k ? `<i class="a-${k}"></i>` : ''}${l}<b>${n}</b></button>`).join('')}</div>
+        <div class="ov-ckf">${[['', 'Tutte', CK.length], ...['att', 'gls', 'gas', 'fat'].filter(areaOn).map(k => [k, ovShort[k], CK.filter(x => x.a === k).length])].filter(([k, , n]) => !k || n).map(([k, l, n]) => `<button type="button" class="ov-cf${k === '' ? ' on' : ''}" data-ckf="${k}">${k ? `<i class="a-${k}"></i>` : ''}${l}<b>${n}</b></button>`).join('')}</div>
         ${CK.length ? `<div class="ov-cl">${CK.map((x, i) => `<button type="button" class="ov-ci ${x.t}" data-ovgo="${x.go}" data-cka="${x.a}" style="--d:${150 + Math.min(i, 12) * 45}ms"${i >= 4 ? ' data-more="1"' : ''}><span class="ov-cl-l"></span><span class="ov-cm"><span class="ov-ct"><em class="ov-tag t-${x.a}">${ovShort[x.a]}</em><b>${x.h}</b></span><small>${x.d}</small></span><b class="ov-cv">${x.v}</b><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>`).join('')}</div>${CK.length > 4 ? `<button type="button" class="db-more" id="ov-ckmore">Mostra tutti i ${CK.length} punti</button>` : ''}` : '<div class="empty">Tutto coincide: nessuna anomalia trovata</div>'}</div>`,
       feed: () => `<div class="card db-feed"><div class="card-h"><h3>Ultimi movimenti</h3><span class="muted small">tutte le aree</span></div><div class="ov-feed" id="ov-feed"></div></div>`,
       ai: () => '<div class="card ov-aic db-ai" id="ov-ai"></div>',
@@ -3295,13 +3250,10 @@
     // ultimi movimenti
     // v132: per ogni area solo le 8 righe più recenti (prima si ordinavano tutte le righe di tutte le aree per tenerne 8)
     const top8 = (L, dk = r => String(r.data || '')) => { const o = []; for (const r of L) { const d = dk(r); if (o.length < 8) { o.push([d, r]); o.sort((a, b) => b[0].localeCompare(a[0])); } else if (d > o[7][0]) { o[7] = [d, r]; o.sort((a, b) => b[0].localeCompare(a[0])); } } return o.map(x => x[1]); };
-    const lyFeed = [...groupBy(P.ly, r => String(r.fattura))].map(([id, v]) => ({ a: 'ly', d: v[0].data, t: `Fattura Lyreco ${id}`, s: [...new Set(v.map(r => lyName(r.cdc || LY_NONE)))].slice(0, 2).join(', '), v: lySum(v), go: 'lyreco' }));
     const feed = [
       ...top8(P.att.filter(r => validD(r.data))).map(r => ({ a: 'att', d: r.data, t: r.descrizione, s: r.centro, v: tot(r), go: 'movimenti' })),
       ...top8(P.gls).map(r => ({ a: 'gls', d: r.data, t: `${r.destinatario}`, s: `${r.citta} (${r.prov})`, v: num(r.totale) * gMul(), go: 'gls' })),
-      ...top8(P.gas).map(r => ({ a: 'gas', d: r.data, t: `${plateFmt(plate(r.targa))} · ${fmtNum(num(r.litri), 1)} L`, s: r.uso || r.operatore, v: gPrezzo(r) ? num(r.litri) * gPrezzo(r) * gMul() : null, go: 'gasolio' })),
-      ...lyFeed,
-      ...top8(P.am).map(o => ({ a: 'am', d: o.data, t: String(o.articoli || 'Ordine Amazon').split(/\s*\|\s*/)[0], s: lyName(o.cdc || LY_NONE), v: amV(o), go: 'amazon' }))
+      ...top8(P.gas).map(r => ({ a: 'gas', d: r.data, t: `${plateFmt(plate(r.targa))} · ${fmtNum(num(r.litri), 1)} L`, s: r.uso || r.operatore, v: gPrezzo(r) ? num(r.litri) * gPrezzo(r) * gMul() : null, go: 'gasolio' }))
     ].filter(x => areaOn(x.a)).sort((a, b) => String(b.d).localeCompare(String(a.d))).slice(0, 8);
     const ovFeed = $('#ov-feed'); if (ovFeed) ovFeed.innerHTML = feed.length ? feed.map((x, i) => `<a class="ov-fr a-${x.a}" href="#${x.go}" style="--d:${250 + i * 50}ms"><span class="ov-fi"><svg viewBox="0 0 24 24">${AREAS.find(a => a.k === x.a).ic}</svg></span><span class="ov-fm"><b>${esc(x.t)}</b><small>${esc(shortDate(x.d))}${x.s ? ' · ' + esc(x.s) : ''}</small></span><b class="ov-fv">${x.v == null ? '—' : esc(eur(x.v))}</b></a>`).join('') : '<div class="empty">Nessun movimento</div>';
 
@@ -3309,15 +3261,11 @@
     // classifiche
     const top5 = (arr, kf, vf, lf) => [...groupBy(arr, kf)].map(([k, v]) => ({ k, v: vf(v), n: v.length, l: lf ? lf(v) : '' })).filter(x => x.k && x.k !== '—').sort((a, b) => b.v - a.v).slice(0, 5);
     const T1 = top5(P.att, r => r.centro || '—', sumT), T2 = top5(P.gls, r => r.citta + ' (' + r.prov + ')', v => gTot(v) * gMul(), v => String(v[0].destinatario || '').toUpperCase()), T3 = top5(P.gas, r => plate(r.targa), v => noPrice ? gSum(v, 'litri') : gCost(v) * gMul(), v => gasName(v[0].targa) || (v.map(r => gasNorm(r.uso)).filter(Boolean)[0] || ''));
-    const T4 = [...groupBy(amA, a => a.cat)].map(([k, v]) => ({ k, v: v.reduce((s, a) => s + a.val, 0), n: v.length, l: 'Amazon' }));
-    [...groupBy(P.ly, r => r.categoria || 'Altro')].forEach(([k, v]) => T4.push({ k, v: lySum(v), n: v.length, l: 'Lyreco' }));
-    const T4s = T4.sort((a, b) => b.v - a.v).slice(0, 5);
     const box = (title, link, list, fmt, unit, nm, cls) => { const m = Math.max(...list.map(x => x.v), 1); return `<div class="card ${cls || ''}"><div class="card-h"><h3>${title}</h3><a class="link" href="#${link}">Apri</a></div>${list.length ? `<div class="ov-top">${list.map((x, i) => `<div class="ov-tr" style="--d:${200 + i * 60}ms"><span class="ov-tn">${i + 1}</span><span class="ov-tm"><b>${esc(nm ? nm(x.k) : x.k)}</b><small>${x.l ? esc(x.l) + ' · ' : ''}${x.n} ${unit}</small><span class="gd-b"><i style="width:${(x.v / m * 100).toFixed(1)}%"></i></span></span><b>${fmt(x.v)}</b></div>`).join('')}</div>` : '<div class="empty">Nessun dato</div>'}</div>`; };
-    // v95: le classifiche seguono i moduli accesi; senza GLS/gasolio/forniture compaiono categorie e fornitori degli acquisti
+    // v95: le classifiche seguono i moduli accesi; senza GLS o gasolio compaiono categorie e fornitori degli acquisti
     const bGls = areaOn('gls') && box('Destinazioni GLS', 'gls', T2, eur0, 'sped.', null, 'a-gls'), bGas = areaOn('gas') && box(noPrice ? 'Mezzi · litri' : 'Mezzi · gasolio', 'gasolio', T3, noPrice ? v => fmtNum(v, 0) + ' L' : eur0, 'pieni', plateFmt, 'a-gas');
-    const bFor = (areaOn('ly') || areaOn('am')) && box('Categorie · forniture', T4s[0] && T4s[0].l === 'Lyreco' ? 'lyreco' : 'amazon', T4s, eur0, 'righe', null, 'a-am');
     const bCat = box('Categorie di spesa', 'articoli', top5(P.att, r => r.categoria || 'Altro', sumT), eur0, 'righe', null, 'a-att'), bFr = box('Fornitori principali', 'movimenti', top5(P.att, r => String(r.fornitore || '').trim() || '—', sumT), eur0, 'righe', null, 'a-att');
-    const TB = [box('Centri · attrezzatura', 'attrezzatura', T1, eur0, 'righe', null, 'a-att'), bGls, bGas, bFor, bCat, bFr].filter(Boolean).slice(0, 4);
+    const TB = [box('Centri · attrezzatura', 'attrezzatura', T1, eur0, 'righe', null, 'a-att'), bGls, bGas, bCat, bFr].filter(Boolean).slice(0, 4);
     const ovTops = $('#ov-tops'); if (ovTops) { ovTops.classList.toggle('n3', TB.length === 3); ovTops.innerHTML = TB.join(''); }
   }
 
@@ -3327,8 +3275,7 @@
   let pzP = '', pzSel = '', pzAnim = true;
   const PZ_NC = 'NC';
   const PZ_AREAS_ALL = [
-    { k: 'att', t: 'Attrezzatura', go: 'attrezzatura' }, { k: 'gls', t: 'Spedizioni GLS', go: 'gls' }, { k: 'gas', t: 'Gasolio e noleggi', go: 'gasolio' },
-    { k: 'ly', t: 'Lyreco', go: 'lyreco' }, { k: 'am', t: 'Amazon', go: 'amazon' }
+    { k: 'att', t: 'Attrezzatura', go: 'attrezzatura' }, { k: 'gls', t: 'Spedizioni GLS', go: 'gls' }, { k: 'gas', t: 'Gasolio e noleggi', go: 'gasolio' }
   ];
   let PZ_AREAS = PZ_AREAS_ALL;
   const PZ_LINKED = { att: 'Attrezzatura', gls: 'Spedizioni GLS', gas: 'Gasolio' };
@@ -3358,9 +3305,6 @@
     G.forEach(r => { const nm = String(r.centro || '—').trim() || '—'; out.push({ a: 'gas', cod: res('gas', nm), name: nm, m: String(r.data || '').slice(0, 7), d: r.data, v: num(r.litri) * gPrezzo(r) * gMul(), t: `${plateFmt(plate(r.targa))} · ${fmtNum(num(r.litri), 1)} L`, s: r.operatore || '' }); });
     const RENT = gasRent();
     rentMonths('').forEach(m => Object.entries(RENT).forEach(([p, eurM]) => { if (!num(eurM)) return; const nm = mainC.get(plate(p)) || '—'; out.push({ a: 'gas', cod: res('gas', nm), name: nm, m, d: m + '-01', v: num(eurM) * gMul(), t: `Noleggio ${plateFmt(plate(p))}`, s: 'canone mensile', rent: true }); }));
-    lyRows().forEach(r => out.push({ a: 'ly', cod: r.cdc || LY_NONE, name: r.cdc || LY_NONE, m: String(r.data || '').slice(0, 7), d: r.data, v: lyV(r), t: r.descrizione, s: `Fattura ${r.fattura}`, doc: r.fattura, cat: r.categoria || 'Altro' }));
-    const amA = amArts(amOrd()), byO = groupBy(amA, a => String(a.ordine));
-    amOrd().forEach(o => out.push({ a: 'am', cod: o.cdc || LY_NONE, name: o.cdc || LY_NONE, m: String(o.data || '').slice(0, 7), d: o.data, v: amV(o), t: String(o.articoli || '').split(/\s*\|\s*/)[0], s: `Ordine ${o.id}`, doc: o.id, cats: (byO.get(String(o.id)) || []).map(a => [a.cat, a.val]) }));
     out.forEach(x => { if (x.cod === LY_NONE) x.cod = PZ_NC; });
     return out.filter(x => areaOn(x.a));
   }
@@ -3455,19 +3399,13 @@
     const stat = {
       att: () => `${p.items.filter(x => x.a === 'att').length} righe${names.att.length ? ' · ' + names.att.slice(0, 2).map(esc).join(', ') : ''}`,
       gls: () => `${p.items.filter(x => x.a === 'gls').length} spedizioni`,
-      gas: () => { const g = p.items.filter(x => x.a === 'gas'); return `${g.filter(x => !x.rent).length} pieni · ${eur0(g.filter(x => x.rent).reduce((s, x) => s + x.v, 0))} noleggi`; },
-      ly: () => `${new Set(p.items.filter(x => x.a === 'ly').map(x => x.doc)).size} fatture`,
-      am: () => `${p.items.filter(x => x.a === 'am').length} ordini`
+      gas: () => { const g = p.items.filter(x => x.a === 'gas'); return `${g.filter(x => !x.rent).length} pieni · ${eur0(g.filter(x => x.rent).reduce((s, x) => s + x.v, 0))} noleggi`; }
     };
-    // categorie della merce (attrezzatura + Lyreco + Amazon)
-    const cat = new Map(), addC = (k, v, src) => { const o = cat.get(k) || { k, v: 0, src: new Set() }; o.v += v; o.src.add(src); cat.set(k, o); };
-    p.items.forEach(x => { if (x.a === 'ly') addC(x.cat, x.v, 'Lyreco'); else if (x.a === 'am') (x.cats || []).forEach(([k, v]) => addC(k, v, 'Amazon')); });
-    (db.movimenti || []).filter(r => pzLinkOf('att', String(r.centro || '—').trim() || '—').cod === pzSel && (!pzP || String(r.data).slice(0, 7) === pzP)).forEach(r => addC(r.categoria || 'Altro', tot(r), 'Attrezzatura'));
-    const cats = [...cat.values()].sort((a, b) => b.v - a.v).slice(0, 8), mxc = Math.max(1, ...cats.map(x => x.v));
-    const fl = [], seenD = new Map();
-    p.items.filter(x => !x.rent && x.d).forEach(x => { if (x.a !== 'ly') { fl.push(x); return; } const k = x.doc; if (!seenD.has(k)) { const y = { ...x, t: `Fattura Lyreco ${k}`, s: '', n: 0, v: 0 }; seenD.set(k, y); fl.push(y); } const y = seenD.get(k); y.v += x.v; y.n++; });
-    fl.forEach(x => { if (x.a === 'ly') x.s = `${x.n} ${x.n === 1 ? 'riga' : 'righe'}`; });
-    const feed = fl.sort((a, b) => String(b.d).localeCompare(String(a.d))).slice(0, 10);
+    // categorie degli acquisti
+    const cat = new Map(); let catT = 0;
+    (db.movimenti || []).filter(r => pzLinkOf('att', String(r.centro || '—').trim() || '—').cod === pzSel && (!pzP || String(r.data).slice(0, 7) === pzP)).forEach(r => { const k = r.categoria || 'Altro', v = tot(r); cat.set(k, (cat.get(k) || 0) + v); catT += v; });
+    const cats = [...cat].map(([k, v]) => ({ k, v })).sort((a, b) => b.v - a.v).slice(0, 8), mxc = Math.max(1, ...cats.map(x => x.v));
+    const feed = p.items.filter(x => !x.rent && x.d).sort((a, b) => String(b.d).localeCompare(String(a.d))).slice(0, 10);
     body.innerHTML = `
       <div class="pz-back"><button type="button" class="btn sm" id="pz-all">‹ Tutti i piazzali</button><select id="pz-pick" aria-label="Piazzale">${P.map(x => `<option value="${esc(x.cod)}"${x.cod === pzSel ? ' selected' : ''}>${esc(x.n)}</option>`).join('')}${P.some(x => x.cod === pzSel) ? '' : `<option value="${esc(c.cod)}" selected>${esc(c.n)}</option>`}</select></div>
       <div class="gl-hero db-hero pz-hero">
@@ -3487,8 +3425,8 @@
         </button>`).join('')}</div>
       <div class="db-row">
         <div class="card ov-trend"><div class="card-h"><h3>Mese per mese</h3><span class="muted small">${ivaLbl()} · tocca un mese</span></div><div class="ov-bars" id="pz-bars"></div>${leg}</div>
-        <div class="card"><div class="card-h"><h3>Cosa si compra</h3><span class="muted small">categorie · attrezzatura, Lyreco, Amazon</span></div>
-          ${cats.length ? `<div class="bars">${cats.map((x, i) => `<div class="bar-row gl-anim-row" style="--d:${200 + i * 45}ms"><div class="bar-top"><span>${esc(x.k)}<em>${[...x.src].join(', ')}</em></span><span>${eur0(x.v)}</span></div><div class="bar-track"><div class="bar-fill" style="width:${(x.v / mxc * 100).toFixed(1)}%"></div></div></div>`).join('')}</div>` : '<div class="empty">Nessun acquisto di merce</div>'}</div>
+        <div class="card"><div class="card-h"><h3>Cosa si compra</h3><span class="muted small">categorie degli acquisti</span></div>
+          ${cats.length ? `<div class="bars">${cats.map((x, i) => `<div class="bar-row gl-anim-row" style="--d:${200 + i * 45}ms"><div class="bar-top"><span>${esc(x.k)}<em>${fmtNum(pct(x.v, catT), 0)}%</em></span><span>${eur0(x.v)}</span></div><div class="bar-track"><div class="bar-fill" style="width:${(x.v / mxc * 100).toFixed(1)}%"></div></div></div>`).join('')}</div>` : '<div class="empty">Nessun acquisto di merce</div>'}</div>
       </div>
       <div class="card"><div class="card-h"><h3>Ultime spese del piazzale</h3><span class="muted small">tutte le aree</span></div>
         ${feed.length ? `<div class="ov-feed">${feed.map(x => `<button type="button" class="ov-fr a-${x.a}" data-pzgo="${x.a}"><span class="ov-fi"><svg viewBox="0 0 24 24">${AREAS.find(z => z.k === x.a).ic}</svg></span><span class="ov-fm"><b>${esc(x.t || '—')}</b><small>${esc(shortDate(x.d))}${x.s ? ' · ' + esc(x.s) : ''}</small></span><b class="ov-fv">${esc(eur(x.v))}</b></button>`).join('')}</div>` : '<div class="empty">Nessuna spesa nel periodo</div>'}</div>
@@ -3500,8 +3438,6 @@
   // apre la sezione dell'area con il filtro del piazzale
   function pzGo(a) {
     const cod = pzSel; if (!cod) return;
-    if (a === 'ly') { lyF.cdc = cod; lyP = pzP; location.hash = 'lyreco'; return; }
-    if (a === 'am') { amF.cdc = cod; amP = pzP; location.hash = 'amazon'; return; }
     if (a === 'att') { const n = pzNames().find(x => x.a === 'att' && x.cod === cod); Object.assign(f, { q: '', cat: '', per: '', centro: n ? n.name : '' }); mLimit = 150; location.hash = 'movimenti'; return; }
     if (a === 'gls') { const n = glsRows().find(r => pzLinkOf('gls', `${glsKey(r)}${r.cdcNome ? ' ' + r.cdcNome : ''}`.trim()).cod === cod); gF.cdc = n ? n.cdc : ''; gMonth = pzP || ALLM; gKeep = true; location.hash = 'gls'; return; }
     if (a === 'gas') { gasP = pzP; location.hash = 'gasolio'; }
@@ -3664,7 +3600,7 @@
   /* ---------- v72: barra sotto (dock) personalizzabile sul telefono ---------- */
   const DOCK_DEF = ['home', 'preventivi', 'attrezzatura', 'fatture'];
   const dockSecs = () => $$('.nav a[data-view]').filter(a => !a.hidden).map(a => ({ v: a.dataset.view, a, t: (a.querySelector('.lbl-d') || a.querySelector('span') || a).textContent.trim(), m: (a.querySelector('.lbl-m') || a.querySelector('.lbl-d') || a.querySelector('span') || a).textContent.trim(), ic: (a.querySelector('svg') || {}).outerHTML || '' }));
-  const dockGet = () => { let d = null; try { d = JSON.parse(localStorage.getItem('cdc_dock') || 'null'); } catch {} const ok = dockSecs().map(x => x.v); d = Array.isArray(d) ? d.filter(v => ok.includes(v)) : []; return d.length === 4 ? d : DOCK_DEF.filter(v => ok.includes(v)); };
+  const dockGet = () => { let d = null; try { d = JSON.parse(localStorage.getItem('cdc_dock') || 'null'); } catch {} const ok = dockSecs().map(x => x.v); d = Array.isArray(d) ? d.filter(v => ok.includes(v)) : []; if (d.length && d.length < 4) d = [...new Set([...d, ...DOCK_DEF, ...ok])].filter(v => ok.includes(v)).slice(0, 4); /* v346: se una delle 4 scelte non c'è più, le altre restano */ return d.length === 4 ? d : DOCK_DEF.filter(v => ok.includes(v)); };
   /* v213: menu laterale personalizzabile (solo PC): ordine e voci nascoste, uguali per tutto il gestionale.
      Config «nav:ordine» = { o: [viste in ordine], h: [viste nascoste] } */
   let navEd = false;
@@ -6365,24 +6301,11 @@
   }
 
   /* =========================================================
-     TORENTAL · LISTINO KIT ADESIVI PER I MEZZI
-     prezzi dei kit (pellicole + preparazione) e dei servizi
+     v346 · SEZIONI ELIMINATE (Torental, Lyreco, Amazon): da qui alle sezioni Clienti/Magazzino resta codice non più richiamato,
+     da cancellare. ANCORA IN USO in Piazzali, GLS e Impostazioni: LY_CDC_DEF, LY_NONE, lyCdcMerge, lyCdcList, lyCdc, lyName, lyGeo,
+     lyCdcForm (centri di costo, Config «lyCdc»), pzMap, pzName, pzW, amNorm, xlC, attChecks, allChecks, ovSummary, renderOvAI, ovAnalyze, ovAsk, mdLite.
      ========================================================= */
-  const TR_DEF = {
-    ricarico: 2, transferta: 120,
-    nota: 'I prezzi si intendono al netto dell\'IVA e sono esclusi dalla fornitura i paraschizzi e i porta targa',
-    mat: [{ cod: '10215', n: 'Arancione', c: 6.7 }, { cod: '10216', n: 'Grigio', c: 6.7 }, { cod: '6377', n: 'APP', c: 0.95, tape: true }],
-    kit: [
-      { cod: '15572', n: 'Kit Torental Frigo 3800', q: { 10215: 3.6, 10216: 6.1, 6377: 11 }, prep: 60, app: 100, rim: 200 },
-      { cod: '15573', n: 'Kit Torental Cassone standard', q: { 10215: 4.6, 10216: 6.8, 6377: 12 }, prep: 60, app: 100, rim: 200 },
-      { cod: '15757', n: 'Kit Torental Sponda', q: { 10215: 4, 10216: 6, 6377: 11 }, prep: 60, app: 100, rim: 200 },
-      { cod: '15835', n: 'Kit Motrice', q: { 10215: 6.4, 10216: 8.2, 6377: 15.5 }, prep: 60, app: 100, rim: 200 },
-      { cod: '', n: 'Kit Motrice - Trattore', q: { 10215: 2.2, 10216: 3.2, 6377: 5.9 }, prep: 25, app: 45, rim: 90, fx: { mat: 41.44, prezzo: 82.88, fattura: 107.88 } },
-      { cod: '', n: 'Kit Cliente', q: { 10215: 0.9, 10216: 1.3, 6377: 2 }, prep: 20, app: 31, rim: 62, fx: { mat: 16, prezzo: 32, fattura: 52 } },
-      { cod: '15835', n: 'Kit Rimorchio e semirimorchio', q: { 10215: 6.4, 10216: 8.2, 6377: 15.5 }, prep: 60, app: 100, rim: 200 }
-    ],
-    sing: [{ cod: 'TOR.PAR', n: 'Torental parabrezza', p: 3.88 }, { cod: 'TOR.SPE', n: 'Torental sotto specchi', p: 1.75 }, { cod: 'TOR.LAT', n: 'Torental laterale mezzo pesante', p: 3.88 }, { cod: 'AD.TERZI', n: 'Adesivo conto terzi', p: 1.1 }]
-  };
+  const TR_DEF = { ricarico: 1, transferta: 0, nota: '', mat: [], kit: [], sing: [] };
   const TR_COLS = { mat: 'var(--tk-mat)', ric: 'var(--tk-ric)', prep: 'var(--tk-prep)', app: 'var(--tk-app)' };
   let trAnim = true, trQ = LS.get('cdc_trq', null);
   const trData = () => { const c = cfg('trKit'); return c && typeof c === 'object' && !Array.isArray(c) && Array.isArray(c.kit) && c.kit.length ? c : TR_DEF; };
@@ -7430,7 +7353,7 @@
   /* =========================================================
      LYRECO · fatture e merce ripartite per centro di costo (piazzale)
      ========================================================= */
-  // anagrafica centri di costo condivisa da Lyreco e Amazon (key = sede in fattura Lyreco, loc = località di consegna Amazon)
+  // anagrafica dei centri di costo usata da Piazzali e GLS (loc = altri nomi o località per riconoscere il piazzale; key = vecchio campo, conservato)
   const LY_CDC_DEF = [
     { cod: 'CDC01', n: 'Sede Roma', tipo: 'Sede', ind: 'Viale L. Schiavonetti 278 – Roma (sede legale)', key: 'SOLUZIONE VEICOLARE VIALE L. SCHIAVONETT ROMA', loc: '00173', citta: 'Roma', prov: 'RM', geo: [12.612, 41.857] },
     { cod: 'CDC02', n: 'San Cesareo', tipo: 'Sede operativa', ind: 'Via dell\'Enopolio snc – San Cesareo (RM)', key: 'SOLUZIONE VEICOLARE VIA DELLENOPOLIO SN SAN CESAREO', loc: 'SAN CESAREO|00030', citta: 'San Cesareo', prov: 'RM', geo: [12.80, 41.82] },
@@ -7795,10 +7718,9 @@
   /* ---------- anagrafica centri di costo ---------- */
   function lyCdcForm() {
     const L = JSON.parse(JSON.stringify(lyCdcList()));
-    const used = cod => lyRows().filter(r => (r.cdc || LY_NONE) === cod).length;
     const provs = Object.keys((window.GLS_GEO || { PROV: {} }).PROV).sort();
-    const row = (c, i) => `<div class="ly-cr" data-i="${i}"><input data-c="cod" value="${esc(c.cod || '')}" placeholder="CDC08"${c.cod === LY_NONE ? ' readonly' : ''}><input data-c="n" value="${esc(c.n || '')}" placeholder="Nome"><input data-c="tipo" value="${esc(c.tipo || '')}" placeholder="Tipologia" list="ly-tipl"><input data-c="citta" value="${esc(c.citta || '')}" placeholder="Città"><select data-c="prov"><option value="">Prov.</option>${provs.map(p => `<option${p === String(c.prov || '').toUpperCase() ? ' selected' : ''}>${p}</option>`).join('')}</select><input data-c="key" value="${esc(c.key || '')}" placeholder="Sede in fattura Lyreco" class="ly-ck" title="Sede di consegna come la scrive Lyreco"><input data-c="loc" value="${esc(c.loc || '')}" placeholder="Località Amazon: parole o CAP separati da |" class="ly-ck ly-ck2" title="Es. CALDERARA|BARGELLINO|40012">${c.cod === LY_NONE || used(c.cod) ? `<small class="ly-cu">${used(c.cod) ? used(c.cod) + ' righe' : 'fisso'}</small>` : '<button type="button" class="icon-btn tr-lx" data-cdel aria-label="Togli">×</button>'}</div>`;
-    openSheet('Centri di costo (piazzali)', `<p class="muted small" style="margin:0 0 12px">Città e provincia mettono il piazzale sulla mappa. «Sede in fattura Lyreco» e «Località Amazon» servono all'importazione per riconoscere il centro di costo (per Amazon scrivi parole o CAP della località di consegna separati da |).</p>
+    const row = (c, i) => `<div class="ly-cr" data-i="${i}"><input data-c="cod" value="${esc(c.cod || '')}" placeholder="CDC08"${c.cod === LY_NONE ? ' readonly' : ''}><input data-c="n" value="${esc(c.n || '')}" placeholder="Nome"><input data-c="tipo" value="${esc(c.tipo || '')}" placeholder="Tipologia" list="ly-tipl"><input data-c="citta" value="${esc(c.citta || '')}" placeholder="Città"><select data-c="prov"><option value="">Prov.</option>${provs.map(p => `<option${p === String(c.prov || '').toUpperCase() ? ' selected' : ''}>${p}</option>`).join('')}</select><input data-c="loc" value="${esc(c.loc || '')}" placeholder="Altri nomi o località, separati da |" class="ly-ck" title="Es. CALDERARA|BARGELLINO|40012">${c.cod === LY_NONE ? '<small class="ly-cu">fisso</small>' :'<button type="button" class="icon-btn tr-lx" data-cdel aria-label="Togli">×</button>'}</div>`;
+    openSheet('Centri di costo (piazzali)', `<p class="muted small" style="margin:0 0 12px">Città e provincia mettono il piazzale sulla mappa. In «Altri nomi o località» scrivi come lo chiami negli acquisti, nel GLS o nel gasolio (parole separate da |): l'app lo riconosce da sola.</p>
       <div class="ly-ch"><span>Codice</span><span>Nome</span><span>Tipologia</span><span>Città</span><span>Prov.</span></div>
       <div id="ly-cl">${L.map(row).join('')}</div>
       <button type="button" class="btn sm" id="ly-cadd" style="margin-top:10px">+ Centro di costo</button>
@@ -7810,11 +7732,11 @@
           if (out.some(x => x.cod === cod)) { err = `Codice ${cod} ripetuto`; return; }
           const o = L[+el.dataset.i] || {}, citta = g('citta'), prov = g('prov');
           const geo = o.geo && citta === (o.citta || '') && prov === (o.prov || '') ? o.geo : null;
-          out.push({ cod, n: g('n') || cod, tipo: g('tipo'), ind: o.ind || '', key: g('key'), loc: g('loc'), citta, prov, geo });
+          out.push({ cod, n: g('n') || cod, tipo: g('tipo'), ind: o.ind || '', key: o.key || '', loc: g('loc'), citta, prov, geo });
         });
         if (err) return toast(err);
         if (!out.some(x => x.cod === LY_NONE)) out.push(LY_CDC_DEF.find(x => x.cod === LY_NONE));
-        setConfig('lyCdc', out); lyAnim = true; toast('Centri di costo salvati'); return true;
+        setConfig('lyCdc', out); pzAnim = true; toast('Centri di costo salvati'); return true;
       }, null, 'Salva');
     $('#sheet-form').classList.add('wide', 'xwide');
     $('#ly-cadd').onclick = () => { L.push({ cod: '', n: '', tipo: 'Magazzino', citta: '', prov: '', key: '' }); $('#ly-cl').insertAdjacentHTML('beforeend', row(L[L.length - 1], L.length - 1)); const l = $$('#ly-cl [data-c="cod"]'); l[l.length - 1].focus(); };
@@ -8468,7 +8390,7 @@
   function allChecks(P, per) {
     const tag = (a, go) => x => ({ ...x, a, go: x.go || go });
     const gV = gasVehicles(gasRows());
-    const out = [...attChecks(P.att).map(tag('att', 'movimenti')), ...glsChecks(P.gls).map(tag('gls', 'gls')), ...gasChecks(P.gas, gV).map(tag('gas', 'gasolio')), ...faChecks(P.fat).map(tag('fat', 'fatture')), ...(P.ly && P.ly.length ? lyChecks(P.ly, lyDocList(P.ly)).map(tag('ly', 'lyreco')) : []), ...(P.am && P.am.length ? amChecks(P.am, amArts(P.am)).map(tag('am', 'amazon')) : [])];
+    const out = [...attChecks(P.att).map(tag('att', 'movimenti')), ...glsChecks(P.gls).map(tag('gls', 'gls')), ...gasChecks(P.gas, gV).map(tag('gas', 'gasolio')), ...faChecks(P.fat).map(tag('fat', 'fatture'))];
     if (P.gas.length && !P.gas.some(r => gPrezzo(r) > 0)) out.push({ a: 'gas', t: 'info', h: 'Prezzo del gasolio non impostato', d: `${fmtNum(gSum(P.gas, 'litri'), 0)} litri senza costo: il totale comprende solo i noleggi.`, v: '—', go: 'gasprice' });
     const merged = [...groupBy(out, x => x.a + '|' + x.h)].map(([, v]) => v.length === 1 ? v[0] : { ...v[0], h: `${v[0].h} · ${v.length} casi`, d: `${v[0].d} E altri ${v.length - 1} casi simili.`, v: v.length + ' casi' });
     return merged.sort((a, b) => (a.t === 'warn' ? 0 : 1) - (b.t === 'warn' ? 0 : 1));
@@ -8480,14 +8402,12 @@
       const gV = gasVehicles(gasRows()), R = gasRent();
       return {
         periodo: ovP ? mLabel(ovP) : 'tutto il periodo', importi: 'IVA esclusa',
-        totali: { attrezzatura: r2(V.att), gls: r2(V.gls), gasolioENoleggi: r2(V.gas), lyreco: r2(V.ly || 0), amazon: r2(V.am || 0), fattureFornitori: r2(P.fat.reduce((a, r) => a + num(r.imponibile), 0)) },
-        meseperMese: byM.map(x => ({ mese: x.m, attrezzatura: r2(x.att), gls: r2(x.gls), gasolio: r2(x.gas), lyreco: r2(x.ly || 0), amazon: r2(x.am || 0) })),
+        totali: { attrezzatura: r2(V.att), gls: r2(V.gls), gasolioENoleggi: r2(V.gas), fattureFornitori: r2(P.fat.reduce((a, r) => a + num(r.imponibile), 0)) },
+        meseperMese: byM.map(x => ({ mese: x.m, attrezzatura: r2(x.att), gls: r2(x.gls), gasolio: r2(x.gas) })),
         attrezzatura: { ...summary0(P.att), articoliPiuCostosi: undefined },
         gls: { spedizioni: P.gls.length, costo: r2(gTot(P.gls)), kgTassabili: r2(gSum(P.gls, 'kgTass')), perContratto: ['C1', 'C2'].map(c => { const v = P.gls.filter(r => r.contratto === c); return { contratto: c, spedizioni: v.length, costo: r2(gTot(v)) }; }), destinazioniTop: [...groupBy(P.gls, r => r.citta + ' (' + r.prov + ')')].map(([k, v]) => ({ k, costo: r2(gTot(v)), n: v.length })).sort((a, b) => b.costo - a.costo).slice(0, 8) },
         gasolio: { litri: r2(gSum(P.gas, 'litri')), rifornimenti: P.gas.length, prezzoLitro: gasPrice() || null, noleggiMensili: R, mezzi: [...groupBy(P.gas, r => plate(r.targa))].map(([p, v]) => { const x = gV.get(p); let k = 0, kl = 0; if (x) x.seg.forEach((d, id) => { const z = v.find(r => r.id === id); if (z) { k += d; kl += num(z.litri); } }); return { targa: p, nome: gasName(p) || undefined, litri: r2(gSum(v, 'litri')), km: k, kmPerLitro: kl ? r2(k / kl) : null }; }).sort((a, b) => b.litri - a.litri).slice(0, 10) },
         fatture: { numero: P.fat.length, perFornitore: [...groupBy(P.fat, r => String(r.fornitore || '').toUpperCase())].map(([k, v]) => ({ fornitore: k, imponibile: r2(v.reduce((a, r) => a + num(r.imponibile), 0)), fatture: v.length })), daPagare: r2(P.fat.filter(r => !faPaid(r)).reduce((a, r) => a + num(r.totale), 0)), scadute: P.fat.filter(faLate).length },
-        lyreco: (() => { const R = lyRows().filter(r => !ovP || String(r.data).slice(0, 7) === ovP); if (!R.length) return undefined; return { nota: 'forniture Lyreco (cancelleria, carta, toner, pulizia, IT) ripartite per centro di costo', imponibile: lySumN(R), perCentro: lyPlist(R).filter(x => x.rows.length).map(x => ({ centro: x.n, imponibile: lySumN(x.rows), righe: x.rows.length })), perCategoria: [...groupBy(R, r => r.categoria || 'Altro')].map(([k, v]) => ({ categoria: k, imponibile: lySumN(v) })), daAttribuire: lySumN(R.filter(r => (r.cdc || LY_NONE) === LY_NONE)), trasporto: lySumN(R.filter(lyIsShip)) }; })(),
-        amazon: (() => { const O = amOrd().filter(o => !ovP || String(o.data).slice(0, 7) === ovP); if (!O.length) return undefined; const A = amArts(O); return { nota: 'ordini Amazon (imponibile; dove Amazon non riporta l\'IVA è stimato al 22%)', imponibile: amSumN(O), totalePagato: r2(O.reduce((a, o) => a + num(o.totale), 0)), ordini: O.length, imponibileStimato: amSumN(O.filter(amEst)), perCentro: amPlist(O).filter(x => x.rows.length).map(x => ({ centro: x.n, imponibile: amSumN(x.rows), ordini: x.rows.length })), perCategoria: [...groupBy(A, a => a.cat)].map(([k, v]) => ({ categoria: k, imponibile: r2(v.reduce((x, a) => x + a.net, 0)) })) }; })(),
         controlli: checks.map(x => ({ area: x.a, livello: x.t === 'warn' ? 'attenzione' : 'info', titolo: x.h, dettaglio: String(x.d).replace(/<[^>]+>/g, ''), impatto: String(x.v).replace(/<[^>]+>/g, '') }))
       };
     });
@@ -8497,16 +8417,16 @@
   function renderOvAI(ctx) {
     const el = $('#ov-ai'); if (!el) return;
     if (isLocal()) { el.hidden = true; return; }
-    const AREA = { attrezzatura: 'Attrezzatura', gls: 'GLS', gasolio: 'Gasolio', fatture: 'Fatture', lyreco: 'Lyreco', amazon: 'Amazon', generale: 'Generale' };
+    const AREA = { attrezzatura: 'Attrezzatura', gls: 'GLS', gasolio: 'Gasolio', fatture: 'Fatture', generale: 'Generale' };
     if (!db.ai) {
       el.innerHTML = `<div class="card-h"><h3 class="ai-title">${IC.spark}Intelligenza artificiale</h3></div>
-        <p class="muted small" style="margin:0 0 12px">Collega Gemini per far analizzare all'IA tutte le aree (attrezzatura, GLS, gasolio, Lyreco, Amazon, fatture), trovare anomalie e rispondere alle tue domande. La chiave è gratuita su <b>aistudio.google.com</b> → «Get API key» e resta salvata solo nel tuo script Google.</p>
+        <p class="muted small" style="margin:0 0 12px">Collega Gemini per far analizzare all'IA tutte le aree (attrezzatura, GLS, gasolio, fatture), trovare anomalie e rispondere alle tue domande. La chiave è gratuita su <b>aistudio.google.com</b> → «Get API key» e resta salvata solo nel tuo script Google.</p>
         <div class="ov-key"><input id="ov-key" type="password" placeholder="Incolla la chiave API di Gemini" autocomplete="off"><button class="btn primary sm" id="ov-key-go" type="button">Collega</button></div>`;
       return;
     }
     const ins = cfg('insightsAll');
     el.innerHTML = `<div class="card-h"><h3 class="ai-title">${IC.spark}Analisi IA</h3><button class="btn sm primary" id="ov-ai-go" type="button">${ins ? 'Aggiorna analisi' : 'Analizza tutto'}</button></div>
-      ${ins ? `<p class="ins-sum">${esc(ins.sintesi || '')}</p><ul class="ins ov-ins">${(ins.punti || []).map(p => `<li class="${esc(p.tipo || '')}"><i></i><span>${p.area && AREA[p.area] ? `<em class="ov-tag t-${esc(p.area)}">${AREA[p.area]}</em>` : ''}${esc(p.testo)}</span></li>`).join('')}</ul><div class="ins-date">Analisi del ${esc(shortDate(ins.data))} · ${esc(ins.per || '')}</div>` : '<p class="muted small" style="margin:0">L\'IA legge i totali, l\'andamento dei mesi e tutti i controlli e ti dice dove intervenire.</p>'}
+      ${ins ? `<p class="ins-sum">${esc(ins.sintesi || '')}</p><ul class="ins ov-ins">${(ins.punti || []).filter(p => !SEZ_TOLTE.includes(p.area)).map(p => `<li class="${esc(p.tipo || '')}"><i></i><span>${p.area && AREA[p.area] ? `<em class="ov-tag t-${esc(p.area)}">${AREA[p.area]}</em>` : ''}${esc(p.testo)}</span></li>`).join('')}</ul><div class="ins-date">Analisi del ${esc(shortDate(ins.data))} · ${esc(ins.per || '')}</div>` : '<p class="muted small" style="margin:0">L\'IA legge i totali, l\'andamento dei mesi e tutti i controlli e ti dice dove intervenire.</p>'}
       <div class="ov-chat">${ovChat.map(m => `<div class="ov-msg ${m.role}">${m.role === 'user' ? esc(m.text) : mdLite(m.text)}</div>`).join('')}</div>
       <form class="ov-ask" id="ov-ask"><input id="ov-q" placeholder="Chiedi all'IA… es. dove posso risparmiare questo mese?" autocomplete="off"><button class="btn sm" type="submit">Chiedi</button></form>`;
     el._ctx = ctx;
@@ -10244,7 +10164,7 @@
   /* =========================================================
      v99 · INCASSI, RICAVI E UTILE
      Ricavi = incassi (al netto dell'IVA) + fatture ai clienti (imponibile).
-     Costi = le aree della dashboard (acquisti, GLS, carburante, Lyreco, Amazon) e, fuori dal settore veicoli,
+     Costi = le aree della dashboard (acquisti, GLS, carburante) e, fuori dal settore veicoli,
      le fatture dei fornitori che non trovano righe negli acquisti (così non si contano due volte).
      ========================================================= */
   const INC = () => db.incassi || (db.incassi = []);
@@ -10875,29 +10795,6 @@
       const faq = t.closest('[data-faq]'); if (faq) { const ids = faq.dataset.faq.split(' '); faF.q = ''; faF.forn = ''; faF.stato = ''; renderFatList(null, faRows().filter(r => ids.includes(r.id))); $('#fa-cnt').textContent += ' · filtro controllo'; $('#fa-list').closest('.card').scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
       const faf = t.closest('[data-faforn]'); if (faf) { faF.forn = faf.dataset.faforn; $('#fa-ff').value = faF.forn; renderFatList(); $('#fa-list').closest('.card').scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
       const fat = t.closest('[data-fat]'); if (fat) { faDetail(fat.dataset.fat); return; }
-      if (t.closest('#am-imp') || t.closest('#am-imp2') || t.closest('#am-imp3')) { importAm(); return; }
-      if (t.closest('#am-how')) { amHow(); return; }
-      if (t.closest('#am-xls')) { exportAm(); return; }
-      if (t.closest('#am-ai')) { amClassifyAI(); return; }
-      if (t.closest('#am-cdc') || t.closest('#am-cdc2')) { lyCdcForm(); return; }
-      if (t.closest('#am-prev') || t.closest('#am-next')) { const o = [...$('#am-per').options].map(x => x.value), i = o.indexOf(amP) + (t.closest('#am-prev') ? 1 : -1); if (i >= 0 && i < o.length) { amP = o[i]; amAnim = true; renderAm(); } return; }
-      const amTo = sel => { const c = $(sel); if (c) (c.closest('.card') || c).scrollIntoView({ behavior: 'smooth', block: 'start' }); };
-      const amOf = k => { amOrdF = k; amOrdLimit = k ? 999 : 12; $$('[data-amof]').forEach(b => b.classList.toggle('on', b.dataset.amof === k)); renderAmOrds(); };
-      if (t.closest('#am-omore')) { amOrdLimit = 999; renderAmOrds(); return; }
-      if (t.closest('#am-more')) { amLimit = 99999; renderAmList(); return; }
-      const amof = t.closest('[data-amof]'); if (amof) { amOf(amof.dataset.amof); return; }
-      const amac = t.closest('[data-amact]'); if (amac) { amOf(amac.dataset.amact === 'amest' ? 'est' : 'na'); amTo('#am-ords'); return; }
-      const amid = t.closest('[data-amids]'); if (amid) { renderAmOrds.ids = amid.dataset.amids.split(' '); amOf('ids'); $('#am-ocnt').textContent += ' · filtro controllo'; amTo('#am-ords'); return; }
-      const amaq = t.closest('[data-amartq]'); if (amaq) { amArtQ = amaq.dataset.amartq; $('#am-aq').value = amArtQ; renderAmArt(); amTo('#am-art'); return; }
-      const amak = t.closest('[data-amartk]'); if (amak) { amF.q = amak.dataset.amartk; $('#am-q').value = amF.q; renderAmList(); amTo('#am-list'); return; }
-      const amca = t.closest('[data-amcat]'); if (amca) { amF.cat = amF.cat === amca.dataset.amcat ? '' : amca.dataset.amcat; $('#am-fk').value = amF.cat; renderAmList(); if (amF.cat) amTo('#am-list'); return; }
-      const amve = t.closest('[data-amvend]'); if (amve) { amF.vend = amF.vend === amve.dataset.amvend ? '' : amve.dataset.amvend; $('#am-fv').value = amF.vend; renderAmList(); if (amF.vend) amTo('#am-list'); return; }
-      const ampe = t.closest('[data-amper]'); if (ampe) { amP = amP === ampe.dataset.amper ? '' : ampe.dataset.amper; amAnim = true; renderAm(); return; }
-      const amcd = t.closest('[data-amcdc]'); if (amcd && !t.closest('#sheet')) { const k = amcd.dataset.amcdc; amF.cdc = amF.cdc === k ? '' : k; $$('#am-map .tr-pin, #am-rank .cr-row').forEach(x => x.classList.toggle('on', x.dataset.amcdc === amF.cdc)); $('#am-fc').value = amF.cdc; renderAmList(); if (amF.cdc) amTo('#am-list'); return; }
-      const amor = t.closest('[data-amord]'); if (amor && !t.closest('#sheet')) { amOrdDetail(amor.dataset.amord); return; }
-      if (t.closest('#ly-imp') || t.closest('#ly-imp2')) { importLy(); return; }
-      if (t.closest('#ly-xls')) { exportLy(); return; }
-      if (t.closest('#ly-cdc') || t.closest('#ly-cdc2')) { lyCdcForm(); return; }
       if (t.closest('#pz-prev') || t.closest('#pz-next')) { const o = [...$('#pz-per').options].map(x => x.value), i = o.indexOf(pzP) + (t.closest('#pz-prev') ? 1 : -1); if (i >= 0 && i < o.length) { pzP = o[i]; pzAnim = true; renderPz(); } return; }
       if (t.closest('#pz-link') || t.closest('#pz-link2') || t.closest('#pz-link3')) { pzLinkForm(); return; }
       if (t.closest('#pz-cdc') || t.closest('#pz-cdc3')) { lyCdcForm(); return; }
@@ -10982,35 +10879,6 @@
       const pzc = t.closest('[data-pzcdc]'); if (pzc && view === 'piazzali' && !t.closest('#sheet')) { pzSel = pzc.dataset.pzcdc; pzAnim = true; renderPz(); window.scrollTo(0, 0); return; }
       const pzg = t.closest('[data-pzgo]'); if (pzg) { pzGo(pzg.dataset.pzgo); return; }
       const pzm = t.closest('[data-pzm]'); if (pzm) { pzP = pzP === pzm.dataset.pzm ? '' : pzm.dataset.pzm; pzAnim = true; renderPz(); return; }
-      if (t.closest('#ly-prev') || t.closest('#ly-next')) { const o = [...$('#ly-per').options].map(x => x.value), i = o.indexOf(lyP) + (t.closest('#ly-prev') ? 1 : -1); if (i >= 0 && i < o.length) { lyP = o[i]; lyAnim = true; renderLy(); } return; }
-      const lyTo = sel => { const c = $(sel); if (c) (c.closest('.card') || c).scrollIntoView({ behavior: 'smooth', block: 'start' }); };
-      const lyDf = k => { lyDocF = k; lyDocLimit = k ? 999 : 12; $$('[data-lydf]').forEach(b => b.classList.toggle('on', b.dataset.lydf === k)); renderLyDocs(); };
-      if (t.closest('#ly-dmore')) { lyDocLimit = 999; renderLyDocs(); return; }
-      if (t.closest('#ly-more')) { lyLimit = 99999; renderLyList(); return; }
-      const lydf = t.closest('[data-lydf]'); if (lydf) { lyDf(lydf.dataset.lydf); return; }
-      const lyac = t.closest('[data-lyact]'); if (lyac) { lyDf('na'); lyTo('#ly-docs'); return; }
-      const lyid = t.closest('[data-lyids]'); if (lyid) { renderLyDocs.ids = lyid.dataset.lyids.split(' '); lyDf('ids'); $('#ly-dcnt').textContent += ' · filtro controllo'; lyTo('#ly-docs'); return; }
-      const lyaq = t.closest('[data-lyartq]'); if (lyaq) { lyArtQ = lyaq.dataset.lyartq; $('#ly-aq').value = lyArtQ; renderLyArt(); lyTo('#ly-art'); return; }
-      const lyca = t.closest('[data-lycat]'); if (lyca && !t.closest('#sheet')) { lyF.cat = lyF.cat === lyca.dataset.lycat ? '' : lyca.dataset.lycat; $('#ly-fk').value = lyF.cat; renderLyList(); if (lyF.cat) lyTo('#ly-list'); return; }
-      const lype = t.closest('[data-lyper]'); if (lype) { lyP = lyP === lype.dataset.lyper ? '' : lype.dataset.lyper; lyAnim = true; renderLy(); return; }
-      const lycd = t.closest('[data-lycdc]'); if (lycd && !t.closest('#sheet')) { const k = lycd.dataset.lycdc; lyF.cdc = lyF.cdc === k ? '' : k; $$('#ly-map .tr-pin, #ly-rank .cr-row').forEach(x => x.classList.toggle('on', x.dataset.lycdc === lyF.cdc)); $('#ly-fc').value = lyF.cdc; renderLyList(); if (lyF.cdc) lyTo('#ly-list'); return; }
-      const lydo = t.closest('[data-lydoc]'); if (lydo) { const id = lydo.dataset.lydoc; if (t.closest('#sheet')) { closeSheet(); setTimeout(() => lyDocDetail(id), 250); } else lyDocDetail(id); return; }
-      const lyro = t.closest('[data-lyrow]'); if (lyro) { const r = lyRows().find(x => String(x.id) === lyro.dataset.lyrow); if (r) lyRowForm(r); return; }
-      const lyar = t.closest('[data-lyart]'); if (lyar) { lyF.q = lyar.dataset.lyart; $('#ly-q').value = lyF.q; renderLyList(); lyTo('#ly-list'); return; }
-      if (view === 'torental' && trOrdClick(t)) return;
-      if (t.closest('#tr-imp')) { importTor(); return; }
-      if (t.closest('#tr-xls')) { exportTor(); return; }
-      if (t.closest('#tr-mod')) { trForm(); return; }
-      if (t.closest('#tr-pdf')) { trPdfAsk(); return; }
-      if (t.closest('#ly-pdf')) { rpAsk('ly'); return; }
-      if (t.closest('#am-pdf')) { rpAsk('am'); return; }
-      const trpd = t.closest('[data-trpdf]'); if (trpd) { const m = trpd.dataset.trpdf; closeSheet(); setTimeout(() => trPdf(m), 260); return; }
-      if (t.closest('#tr-copy')) { trCopy(); return; }
-      const trfx = t.closest('[data-trfix]'); if (trfx) { trFix(+trfx.dataset.trfix); return; }
-      if (t.closest('[data-trnewkit]')) { trKitForm(-1); return; }
-      const trsg = t.closest('[data-trsing]'); if (trsg && !t.closest('#sheet')) { trSingForm(+trsg.dataset.trsing); return; }
-      if (t.closest('[data-trmat]')) { trForm(); return; }
-      const trk = t.closest('[data-trkit]'); if (trk && !t.closest('#sheet')) { trKitDetail(+trk.dataset.trkit); return; }
       if (t.closest('#ga-imp')) { importGas(); return; }
       if (t.closest('#ga-xls')) { exportGas(); return; }
       if (t.closest('#ga-add')) { formGas(); return; }
@@ -11067,7 +10935,6 @@
     $('#ga-per').onchange = e => { gasP = e.target.value; gasAnim = true; renderGas(); };
     $('#ov-per').onchange = e => { ovP = e.target.value; ovAnim = true; renderOverview(); };
     $('#fa-per').onchange = e => { faP = e.target.value; faAnim = true; renderFat(); };
-    $('#ly-per').onchange = e => { lyP = e.target.value; lyAnim = true; renderLy(); };
     $('#pz-per').onchange = e => { pzP = e.target.value; pzAnim = true; renderPz(); };
     document.addEventListener('error', e => { const el = e.target; if (!el || el.tagName !== 'IMG') return; const box = el.closest('.pv-img, .pv-cat-img, .mg-th'); if (box) { box.classList.remove('has'); el.remove(); } }, true);
     let pvDeb;
@@ -11097,14 +10964,6 @@
       if (el.closest && el.closest('#pv-ed')) { pvQuiet(pvFromForm()); if (el.dataset.pvf === 'stato' || el.dataset.pvf === 'spz') renderPv(); }
     });
     document.addEventListener('change', e => { if (e.target.id === 'pz-pick') { pzSel = e.target.value; pzAnim = true; renderPz(); } });
-    $('#am-per').onchange = e => { amP = e.target.value; amAnim = true; renderAm(); };
-    document.addEventListener('input', e => { if (e.target.id === 'am-q') { clearTimeout(qt); qt = setTimeout(() => { amF.q = e.target.value; renderAmList(); }, 180); } if (e.target.id === 'am-aq') { clearTimeout(qt); qt = setTimeout(() => { amArtQ = e.target.value; renderAmArt(); }, 180); } });
-    document.addEventListener('change', e => { if (e.target.id === 'am-fc') { amF.cdc = e.target.value; $$('#am-map .tr-pin, #am-rank .cr-row').forEach(x => x.classList.toggle('on', x.dataset.amcdc === amF.cdc)); renderAmList(); } if (e.target.id === 'am-fk') { amF.cat = e.target.value; renderAmList(); } if (e.target.id === 'am-fv') { amF.vend = e.target.value; renderAmList(); } });
-    document.addEventListener('input', e => { if (e.target.id === 'ly-q') { clearTimeout(qt); qt = setTimeout(() => { lyF.q = e.target.value; renderLyList(); }, 180); } if (e.target.id === 'ly-aq') { clearTimeout(qt); qt = setTimeout(() => { lyArtQ = e.target.value; renderLyArt(); }, 180); } });
-    document.addEventListener('change', e => { if (e.target.id === 'ly-fc') { lyF.cdc = e.target.value; $$('#ly-map .tr-pin, #ly-rank .cr-row').forEach(x => x.classList.toggle('on', x.dataset.lycdc === lyF.cdc)); renderLyList(); } if (e.target.id === 'ly-fk') { lyF.cat = e.target.value; renderLyList(); } if (e.target.id === 'ly-fd') { lyF.doc = e.target.value; renderLyList(); } });
-    ['input', 'change'].forEach(ev => document.addEventListener(ev, e => { troLive(e); if (ev === 'change') trCliAutofill(e.target); }));
-    document.addEventListener('input', e => { const t = e.target; if (t.id !== 'tro-q' && t.id !== 'trc-q') return; if (t.id === 'tro-q') trOQ = t.value; else trCQ = t.value; const pos = t.selectionStart; renderTor(); const n = $('#' + t.id); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch {} } });
-    ['input', 'change'].forEach(ev => document.addEventListener(ev, e => { if (e.target.closest && e.target.closest('#tr-calc') && (e.target.dataset.trq || e.target.dataset.trqs) && (ev === 'change' || e.target.type === 'number')) trQSet(e); }));
     document.addEventListener('input', e => { if (e.target.id === 'fa-q') { clearTimeout(qt); qt = setTimeout(() => { faF.q = e.target.value; renderFatList(); }, 180); } });
     document.addEventListener('change', e => { if (e.target.id === 'fa-ff') { faF.forn = e.target.value; renderFatList(); } if (e.target.id === 'fa-fs') { faF.stato = e.target.value; renderFatList(); } });
     document.addEventListener('input', e => { if (e.target.id === 'ga-q') { clearTimeout(qt); qt = setTimeout(() => { gasF.q = e.target.value; renderGasList(); }, 180); } });
@@ -11155,21 +11014,21 @@
     authBind();
     window.addEventListener('online', () => { online = true; flush(); setSync(); });
     window.addEventListener('offline', () => { online = false; setSync(); });
-    let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { if (view === 'movimenti' || view === 'articoli') render(); if (view === 'lyreco' && $('#ly-list')) { renderLyList(); renderLyDocs(); pzMap.redraw(); } if (view === 'amazon' && $('#am-list')) { renderAmList(); renderAmOrds(); pzMap.redraw(); } if (view === 'piazzali' || view === 'fischer') pzMap.redraw(); }, 200); });
+    let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { if (view === 'movimenti' || view === 'articoli') render(); if (view === 'piazzali') pzMap.redraw(); }, 200); });
     document.addEventListener('visibilitychange', () => { if (!document.hidden && url && !isLocal() && (Date.now() - pulledAt > 60000 || (window.CDC_BOX && window.CDC_BOX.isOpen && window.CDC_BOX.isOpen()))) pull(); }); // v118: al massimo una volta al minuto
   }
 
   async function start() {
     if (top !== self) { try { top.location = self.location; } catch { document.body.innerHTML = ''; } return; }
     if (url !== 'local' && (!me || (!tok && !me.demo))) { showLogin(); return; }
-    if (DEMO) { try { await loadLib('demo.js'); db = window.CDC_DEMO(settoreId()); } catch { db = { movimenti: [], config: {}, ai: false, gls: [], gasolio: [], fatture: [], lyreco: [], lyfatture: [], amazon: [], amazonart: [], pdf: [] }; dbChanged(); } }
+    if (DEMO) { try { await loadLib('demo.js'); db = window.CDC_DEMO(settoreId()); } catch { db = { movimenti: [], config: {}, ai: false, gls: [], gasolio: [], fatture: [], pdf: [] }; dbChanged(); } }
     if (me) applyMe(me);
     $('#setup').hidden = true; $('#app').hidden = false;
     if (!DEMO && !isLocal()) {
       // v132: mentre legge la copia dei dati mostra subito l'ultima Dashboard vista (immagine «ferma», non cliccabile), poi la sostituisce
       try {
         const hv = location.hash.slice(1) || 'home', sn = hv === 'home' && LS.get('cdc_snap', null), h0 = $('#v-home');
-        if (sn && sn.k === dbKey() && sn.h && h0) { const c = h0.cloneNode(false); c.id = 'v-snap'; c.removeAttribute('data-v'); c.innerHTML = sn.h; c.inert = true; c.hidden = false; $$('.view').forEach(v => { v.hidden = true; }); h0.after(c); snapShown = true; const t = $('#title'), st = $('#subtitle'); if (t) t.textContent = TITLES.home; if (st && sn.s) st.textContent = sn.s; }
+        if (sn && sn.k === snapKey() && sn.h && h0) { const c = h0.cloneNode(false); c.id = 'v-snap'; c.removeAttribute('data-v'); c.innerHTML = sn.h; c.inert = true; c.hidden = false; $$('.view').forEach(v => { v.hidden = true; }); h0.after(c); snapShown = true; const t = $('#title'), st = $('#subtitle'); if (t) t.textContent = TITLES.home; if (st && sn.s) st.textContent = sn.s; }
       } catch {}
       // apre subito con la copia salvata sul dispositivo; intanto chiede gli aggiornamenti al Foglio Google
       const legacy = localStorage.getItem('cdc_data') != null;

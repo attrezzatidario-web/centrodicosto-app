@@ -20,7 +20,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css?v=152">
-  <link rel="stylesheet" href="cdc.css?v=319">
+  <link rel="stylesheet" href="cdc.css?v=346">
 </head>
 <body>
   <div id="splash" class="spx" aria-hidden="true">
@@ -141,10 +141,6 @@
       <a href="#fornitori" data-view="fornitori"><svg viewBox="0 0 24 24"><path d="M3 21V9l9-6 9 6v12"/><path d="M9 21v-6h6v6"/></svg><span>Fornitori</span></a>
       <a href="#magazzino" data-view="magazzino"><svg viewBox="0 0 24 24"><path d="M3 21V8l9-5 9 5v13"/><path d="M7 21v-8h10v8M7 17h10"/></svg><span><span class="lbl-d">Magazzino</span><span class="lbl-m">Magazz.</span></span></a>
       <a href="#interni" data-view="interni"><svg viewBox="0 0 24 24"><path d="M7 3h9l4 4v14H7z"/><path d="M15 3v5h5M3 14h7M7 11l3 3-3 3"/></svg><span><span class="lbl-d">Documenti interni</span><span class="lbl-m">Interni</span></span></a>
-      <a href="#torental" data-view="torental" class="nv-d"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/><circle cx="18.5" cy="17" r="2"/></svg><span>Torental</span></a>
-      <a href="#fischer" data-view="fischer" class="nv-d"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h5"/></svg><span>Fischer</span></a>
-      <a href="#lyreco" data-view="lyreco"><svg viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 10h6M9 14h6M9 18h3"/></svg><span>Lyreco</span></a>
-      <a href="#amazon" data-view="amazon"><svg viewBox="0 0 24 24"><path d="M6 7h12l-1 13H7z"/><path d="M9 7a3 3 0 0 1 6 0"/><path d="M9 14c1.8 1.2 4.2 1.2 6 0"/></svg><span>Amazon</span></a>
       <a href="#preventivi" data-view="preventivi" class="nv-d"><svg viewBox="0 0 24 24"><path d="M7 3h10a1 1 0 0 1 1 1v17l-3-2-3 2-3-2-3 2V4a1 1 0 0 1 1-1z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg><span>Preventivi</span></a>
       <a href="#dipendenti" data-view="dipendenti"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.5a5 5 0 0 1 5.5 5"/></svg><span><span class="lbl-d">Dipendenti</span><span class="lbl-m">Personale</span></span></a>
       <a href="#notespese" data-view="notespese"><svg viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M2.5 10h19M6 15h4"/></svg><span><span class="lbl-d">Nota spese</span><span class="lbl-m">Spese</span></span></a>
@@ -330,60 +326,6 @@
         <div id="fa-body"></div>
       </section>
 
-      <!-- TORENTAL · LISTINO KIT -->
-      <section id="v-torental" class="view" data-v="torental" hidden>
-        <div class="gl-bar">
-          <div class="tr-seg tr-tabs" role="tablist"><button type="button" data-trtab="list">Listino</button><button type="button" data-trtab="ord">Ordini</button><button type="button" data-trtab="cli">Clienti</button></div>
-          <div class="gl-act">
-            <button class="btn sm primary tr-ordbtn" id="tro-new"><span class="lb-d">+ Nuovo ordine</span><span class="lb-m">+ Ordine</span></button><button class="btn sm tr-lsb" id="tr-imp"><span class="lb-d">Importa listino</span><span class="lb-m">Importa</span></button>
-            <button class="btn sm tr-lsb" id="tr-xls"><span class="lb-d">Esporta Excel</span><span class="lb-m">Esporta</span></button>
-            <button class="btn sm tr-lsb" id="tr-mod"><span class="lb-d">Modifica listino</span><span class="lb-m">Modifica</span></button>
-            <button class="btn sm tr-pdfbtn tr-lsb" id="tr-pdf" title="Scarica il listino in PDF"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 11v6M9.5 14.5 12 17l2.5-2.5"/></svg><span>PDF</span></button>
-          </div>
-        </div>
-        <div id="tr-body"></div>
-      </section>
-
-      <!-- FISCHER · ORDINI AL FORNITORE -->
-      <section id="v-fischer" class="view" data-v="fischer" hidden>
-        <div id="fi-body"></div>
-      </section>
-
-      <!-- LYRECO -->
-      <section id="v-lyreco" class="view" data-v="lyreco" hidden>
-        <div class="gl-bar">
-          <div class="gl-month">
-            <button class="icon-btn" id="ly-prev" aria-label="Periodo precedente">‹</button>
-            <select id="ly-per" aria-label="Periodo"></select>
-            <button class="icon-btn" id="ly-next" aria-label="Periodo successivo">›</button>
-          </div>
-          <div class="gl-act">
-            <button class="btn sm" id="ly-imp"><span class="lb-d">Importa Excel</span><span class="lb-m">Importa</span></button>
-            <button class="btn sm tr-pdfbtn" id="ly-pdf" title="Report PDF per piazzale e periodo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 11v6M9.5 14.5 12 17l2.5-2.5"/></svg><span>PDF</span></button>
-            <button class="btn sm primary" id="ly-xls"><span class="lb-d">Esporta Excel</span><span class="lb-m">Esporta</span></button>
-          </div>
-        </div>
-        <div id="ly-body"></div>
-      </section>
-
-      <!-- AMAZON -->
-      <section id="v-amazon" class="view" data-v="amazon" hidden>
-        <div class="gl-bar">
-          <div class="gl-month">
-            <button class="icon-btn" id="am-prev" aria-label="Periodo precedente">‹</button>
-            <select id="am-per" aria-label="Periodo"></select>
-            <button class="icon-btn" id="am-next" aria-label="Periodo successivo">›</button>
-          </div>
-          <div class="gl-act">
-            <button class="btn sm" id="am-ai" hidden><span class="lb-d">✦ Categorie con IA</span><span class="lb-m">✦ IA</span></button>
-            <button class="btn sm" id="am-imp"><span class="lb-d">Importa report</span><span class="lb-m">Importa</span></button>
-            <button class="btn sm tr-pdfbtn" id="am-pdf" title="Report PDF per piazzale e periodo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 11v6M9.5 14.5 12 17l2.5-2.5"/></svg><span>PDF</span></button>
-            <button class="btn sm primary" id="am-xls"><span class="lb-d">Esporta Excel</span><span class="lb-m">Esporta</span></button>
-          </div>
-        </div>
-        <div id="am-body"></div>
-      </section>
-
       <!-- IMPOSTAZIONI -->
       <!-- UTENTI (solo amministratore) -->
       <section id="v-incassi" class="view" data-v="incassi" hidden><div id="in-body"></div></section>
@@ -467,7 +409,7 @@
             <section class="st-sec" id="st-cdc">
               <div class="st-sh"><h2>Centri di costo e categorie</h2><p>I piazzali sono condivisi da tutte le sezioni; i nomi dell'attrezzatura, di GLS e del gasolio si collegano ai piazzali.</p></div>
               <div class="card st-card">
-                <div class="st-row"><div class="st-l"><b>Piazzali</b><small id="s-pz-n">Codici CDC, città e località usati da Lyreco, Amazon e dalla sezione Piazzali.</small></div><button class="btn sm" id="s-pz-cdc">Gestisci</button></div>
+                <div class="st-row"><div class="st-l"><b>Piazzali</b><small id="s-pz-n">Codici CDC, città e località usati dalla sezione Piazzali.</small></div><button class="btn sm" id="s-pz-cdc">Gestisci</button></div>
                 <div class="st-row"><div class="st-l"><b>Collega i nomi ai piazzali</b><small id="s-pz-link">Abbina i nomi usati da attrezzatura, GLS e gasolio ai piazzali.</small></div><button class="btn sm primary" id="s-pz-lk">Collega</button></div>
               </div>
               <div class="card st-card">
@@ -542,11 +484,11 @@
 
   <div id="toast" class="toast" hidden></div>
   <script src="gls-geo.js?v=2"></script>
-  <script src="settori.js?v=267"></script>
+  <script src="settori.js?v=346"></script>
   <script src="auth-fx.js?v=1"></script>
   <script src="meta-pixel.js?v=1"></script>
   <script src="foto-crop.js?v=1"></script>
-  <script src="app.js?v=345"></script>
-  <script src="motion.js?v=259"></script>
+  <script src="app.js?v=346"></script>
+  <script src="motion.js?v=346"></script>
 </body>
 </html>

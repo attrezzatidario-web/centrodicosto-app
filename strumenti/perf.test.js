@@ -7,10 +7,10 @@ const http = require('http'), fs = require('fs'), path = require('path');
 const ROOT = path.resolve(__dirname, '..');
 const BUDGET = { boot1: 1500, boot4: 3500, first4: 1500, sez: 400, home: 700 };
 global.window = {}; require(ROOT + '/console/stress.js'); const G = window.CDC_STRESS.gen();
-const mod = {}; ['piazzali', 'gls', 'gasolio', 'lyreco', 'amazon', 'incassi', 'clienti', 'fornitori', 'magazzino', 'vendite'].forEach(k => mod[k] = true);
+const mod = {}; ['piazzali', 'gls', 'gasolio', 'incassi', 'clienti', 'fornitori', 'magazzino', 'vendite'].forEach(k => mod[k] = true);
 const L = s => G.sheets[s];
 const user = { email: 'a@b.it', nome: 'Dario', admin: true, ruolo: 'admin', ws: 'TESTES26', wsNome: 'TEST ESTREMO', wsSettore: 'veicoli', wsPiano: 'pro', principale: false };
-const all = { movimenti: L('Movimenti'), config: { ...G.config, moduli: mod }, gls: L('GLS'), gasolio: L('Gasolio'), fatture: L('Fatture'), lyreco: L('Lyreco'), lyfatture: L('LyrecoFatture'), amazon: L('Amazon'), amazonart: L('AmazonArticoli'), clienti: L('Clienti'), articoli: L('Articoli'), magmov: L('MagMov'), ddt: L('DDT'), vendite: L('Vendite'), incassi: L('Incassi'), fornitori: L('Fornitori'), docforn: [], pdf: [], ai: false, user, t: Date.now() };
+const all = { movimenti: L('Movimenti'), config: { ...G.config, moduli: mod }, gls: L('GLS'), gasolio: L('Gasolio'), fatture: L('Fatture'), clienti: L('Clienti'), articoli: L('Articoli'), magmov: L('MagMov'), ddt: L('DDT'), vendite: L('Vendite'), incassi: L('Incassi'), fornitori: L('Fornitori'), docforn: [], pdf: [], ai: false, user, t: Date.now() };
 const ALL = JSON.stringify({ ok: true, v: 'cdc-5.4', data: all });
 const NOCHG = () => JSON.stringify({ ok: true, v: 'cdc-5.4', data: { delta: true, full: [], del: {}, pdf: [], ai: false, user, t: Date.now() } });
 const MIME = { js: 'text/javascript', css: 'text/css', html: 'text/html', json: 'application/json', svg: 'image/svg+xml' };
@@ -37,7 +37,7 @@ let bad = 0; const chk = (what, ms, max) => { const ok = ms <= max; if (!ok) bad
     await p.waitForTimeout(1500);
   }
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
-  for (const v of ['attrezzatura', 'piazzali', 'gls', 'gasolio', 'fatture', 'lyreco', 'amazon', 'incassi', 'clienti', 'fornitori', 'magazzino', 'vendite', 'preventivi', 'impostazioni', 'home']) {
+  for (const v of ['attrezzatura', 'piazzali', 'gls', 'gasolio', 'fatture', 'incassi', 'clienti', 'fornitori', 'magazzino', 'vendite', 'preventivi', 'impostazioni', 'home']) {
     await p.evaluate(v => { location.hash = v === 'impostazioni' ? '#incassi' : '#impostazioni'; }, v); await p.waitForTimeout(400);
     const ms = await p.evaluate(v => new Promise(res => { const t = performance.now(); addEventListener('hashchange', () => requestAnimationFrame(() => setTimeout(() => res(Math.round(performance.now() - t)), 0)), { once: true }); location.hash = '#' + v; }), v);
     chk('sezione ' + v, ms, v === 'home' ? BUDGET.home : BUDGET.sez);
